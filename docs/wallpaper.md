@@ -1,8 +1,11 @@
-# Desktop wallpaper
+# Desktop and lock screen wallpapers
 
 [← Back to the README](../README.md) · [Getting started](getting-started.md)
 
-Recolours the wallpaper of the KDE Plasma desktop, and sets it:
+`wallpaper` recolours the wallpaper of the KDE Plasma desktop, and sets it;
+`lockscreen` does the same for the lock screen. Both work alike: what follows
+is said of `wallpaper`, the [lock screen](#lock-screen) section says what
+differs.
 
 ```bash
 catppuccinize wallpaper --list                     # the wallpaper of each screen now, your wallpaper folders
@@ -47,3 +50,24 @@ No step needs root. Install and apply need a single flavour and accent; add
 - **Restore**: sets the remembered wallpapers again, screen by screen (a screen
   that showed a slideshow or the picture of the day gets that back), and
   removes the installed results.
+
+## Lock screen
+
+```bash
+catppuccinize lockscreen --list                    # the lock screen's wallpaper now
+catppuccinize lockscreen -f mocha -a peach --apply
+catppuccinize lockscreen --restore
+```
+
+- `current` is the lock screen's wallpaper, read from `kscreenlockerrc`
+  (`[Greeter][Wallpaper][org.kde.image][General]`, `Image`); a lock screen set
+  to another wallpaper plugin (`WallpaperPlugin` in `[Greeter]`) cannot be
+  recoloured.
+- **Install** copies the result to
+  `~/.local/share/wallpapers/catppuccinizer-lockscreen/`: a folder of its own,
+  so the desktop's results and the lock screen's never replace each other.
+- **Apply** writes `Image` and `PreviewImage` (and `WallpaperPlugin`) with
+  `kwriteconfig6`, as System Settings does; it is seen the next time the
+  screen locks.
+- **Restore** writes back the values it found, and removes a key that was not
+  set (`WallpaperPlugin` usually).

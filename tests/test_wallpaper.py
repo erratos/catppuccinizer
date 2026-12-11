@@ -4,6 +4,7 @@ import contextlib
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -18,6 +19,7 @@ sys.dont_write_bytecode = True
 
 from catppuccinizer.cli import main  # noqa: E402
 from catppuccinizer.core.system import System  # noqa: E402
+from catppuccinizer.core import wallpapers  # noqa: E402
 from catppuccinizer.targets import wallpaper  # noqa: E402
 
 
@@ -148,9 +150,59 @@ class Wallpaper(unittest.TestCase):
                 mock.patch.object(wallpaper, "which", return_value="/usr/bin/busctl"):
             self.assertEqual(wallpaper.screens(),
                              {0: {"plugin": "org.kde.image", "image": "file:///w/a%20b.png"}})
-        self.assertEqual(wallpaper.image_file(self.url(self.a)), self.a)
-        self.assertEqual(wallpaper.url_of(Path("/w/a b.png")), "file:///w/a%20b.png")
+        self.assertEqual(wallpapers.image_file(self.url(self.a)), self.a)
+        self.assertEqual(wallpapers.url_of(Path("/w/a b.png")), "file:///w/a%20b.png")
 
+
+@unittest.skipUnless(shutil.which("kwriteconfig6") and shutil.which("kreadconfig6"),
+                     "KDE's kreadconfig6 / kwriteconfig6 are not installed")
+class LockScreen(unittest.TestCase):
+    """The lockscreen target with the real kreadconfig6 / kwriteconfig6, on a
+    kscreenlockerrc in a temporary home."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.d = Path(self.tmp.name)
+        self.home = self.d / "home"
+        (self.home / ".config").mkdir(parents=True)
+        env = mock.patch.dict(os.environ, {"HOME": str(self.home),
+                                           "XDG_CONFIG_HOME": str(self.home / ".config"),
+                                           "CATPPUCCINIZER_STATE": str(self.d / "state")})
+        env.start()
+        self.addCleanup(env.stop)
+        self.addCleanup(self.tmp.cleanup)
+        self.a = flat(self.d / "a.png", (230, 120, 200))
+        self.rc = self.home / ".config/kscreenlockerrc"
+        self.before = ("[Daemon]\nTimeout=15\n\n[Greeter][Wallpaper][org.kde.image][General]\n"
+                       f"Image=file://{self.a}\nPreviewImage=file://{self.a}\n")
+        self.rc.write_text(self.before)
+
+    def cli(self, *args):
+        with contextlib.redirect_stdout(io.StringIO()):
+            main(["lockscreen", *map(str, args), "-o", str(self.d / "out")])
+
+    def test_apply_restore(self):
+        from catppuccinizer.targets import lockscreen
+        self.cli("-f", "mocha", "--apply")
+        installed = self.home / ".local/share/wallpapers/catppuccinizer-lockscreen/catppuccin-mocha-a-mauve.png"
+        self.assertTrue(installed.is_file())
+        self.assertEqual(lockscreen.TARGET.now(), {"plugin": "org.kde.image",
+                                                   "image": f"file://{installed}"})
+        self.assertIn(f"PreviewImage=file://{installed}", self.rc.read_text())
+        # 'current' is still a.png: another flavour recolours it, not the recolour
+        self.cli("-f", "latte", "--apply")
+        self.assertTrue(lockscreen.TARGET.now()["image"].endswith("/catppuccin-latte-a-mauve.png"))
+        self.cli("--restore")
+        self.assertEqual(lockscreen.TARGET.now(), {"plugin": None, "image": f"file://{self.a}"})
+        self.assertIn("Timeout=15", self.rc.read_text())
+        self.assertNotIn("WallpaperPlugin", self.rc.read_text())
+        self.assertFalse(installed.parent.exists() and any(installed.parent.iterdir()))
+
+    def test_not_an_image(self):
+        self.rc.write_text("[Greeter]\nWallpaperPlugin=org.kde.potd\n")
+        with self.assertRaises(SystemExit) as e:
+            self.cli("--names")
+        self.assertIn("The lock screen shows the picture of the day", str(e.exception))
 
 if __name__ == "__main__":
     unittest.main()

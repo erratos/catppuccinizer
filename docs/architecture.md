@@ -24,6 +24,7 @@ catppuccinizer/
     formats.py        colours written as text (QML, SVG/SVGZ, theme files), animations (GIF, WebP)
     folder.py         a theme folder recoloured by parts: text files, images, animations
     picture.py        one picture (still or animated) recoloured: image and wallpaper targets
+    wallpapers.py     WallpaperTarget: current wallpaper -> recoloured -> installed -> set -> set back
     textscreen.py     a boot menu's text screen (bitmap font, cells, margin), for previews
     paths.py          cache / restore state, sudo-aware home and ownership
     naming.py         output names (catppuccin-<flavor>-<source>[-<accent>][-<suffix>])
@@ -38,6 +39,7 @@ catppuccinizer/
     plymouth/         Plymouth themes (+ preview script)
     limine.py         Limine boot menu
     wallpaper.py      KDE Plasma desktop wallpaper (read and set over D-Bus)
+    lockscreen.py     KDE Plasma lock screen wallpaper (kscreenlockerrc)
     ksplash.py        KDE Plasma splash screen
     lut.py            LUT export (Hald CLUT, .cube)
     grub.toml         GRUB themes: a declarative target
@@ -56,7 +58,7 @@ tests/
   test_previews.py    --preview / --preview-animation: first flavour and accent, no build
   test_folder.py      core.folder (parts of a theme folder) and the "hex" colour syntax
   test_declarative.py TOML targets: schema, trust, discovery, steps in a temporary home
-  test_wallpaper.py   the wallpaper target against a simulated Plasma (screens, apply, restore)
+  test_wallpaper.py   wallpaper (a simulated Plasma) and lockscreen (kscreenlockerrc in a temporary home)
 ```
 
 ## Core API (what targets use)
@@ -83,6 +85,7 @@ tests/
 | `recolor.accent_ignored_reason(method, grp)` | why the accent has no effect on an image, or None |
 | `clut.apply_cube` / `resample` / `read_hald` / `write_hald` / `write_cube` | 3D LUT application and files |
 | `formats.collect_text_colours(files, syntax)` / `recolour_text_file(f, lookup, syntax)` | colours inside text files, written as `qml`, `svg` or `hex` (`"#rrggbb"` strings: GRUB's `theme.txt`); `syntax_of(path)` from the extension |
+| `wallpapers.WallpaperTarget` | a target whose result is a wallpaper: subclass it with `now()`, `shown(now)` (`{place: {plugin, image}}`) and `show(system, place, image, plugin)`; it gives the source (`current` or an image), build, install, apply and restore ([lockscreen.py](../catppuccinizer/targets/lockscreen.py) is a short example) |
 | `picture.outputs(path, src, a)` / `build(path, src, a)` | one raster picture (still, or animated GIF / WebP) recoloured for every flavour and accent, as the image target does (and the wallpaper targets): what it would write, and writing it (`--preview`, `--preview-animation` included) |
 | `folder.Part(name, kind, files)` / `analyse(root, parts, a)` / `results(a, fold, parts)` / `colours(fold)` / `write(fold, flavor, accents, a, out_of, done)` / `preview_still` / `preview_moving` | a theme folder recoloured as a whole ([below](#theme-folders)) |
 | `mapping.text_colours(files, maps, strict, group)` / `text_lookup(colors, flavor, accent)` | the colours of text files mapped to roles, after `-m`; their `{#source: #new}` for a flavour and accent |
