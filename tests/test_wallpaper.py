@@ -196,7 +196,7 @@ class LockScreen(unittest.TestCase):
         self.assertEqual(lockscreen.TARGET.now(), {"plugin": None, "image": f"file://{self.a}"})
         self.assertIn("Timeout=15", self.rc.read_text())
         self.assertNotIn("WallpaperPlugin", self.rc.read_text())
-        self.assertFalse(installed.parent.exists() and any(installed.parent.iterdir()))
+        self.assertFalse(installed.parent.exists())           # its own folder, left empty: removed
 
     def test_not_an_image(self):
         self.rc.write_text("[Greeter]\nWallpaperPlugin=org.kde.potd\n")

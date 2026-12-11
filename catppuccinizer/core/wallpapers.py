@@ -157,6 +157,9 @@ class WallpaperTarget(Target):
             except SystemExit as e:            # a screen gone since: the others still
                 print(f"  note: {e}")
         system.uninstall(state_file(self.name), self.install_dir, installed)
+        d = self.install_dir
+        if d != user_wallpapers() and d.is_dir() and not any(d.iterdir()):
+            system.remove(d)                   # a folder of its own, left empty
 
     # ------------------------------------------------------------ sources
     def sources(self, a):
