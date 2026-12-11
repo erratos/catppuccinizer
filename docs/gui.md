@@ -106,8 +106,12 @@ without your choices. `--port N` picks the port (`0`: any free one),
    accent ([previews](colours.md#previews)); **Build** writes
    the result into the output folder, without sudo and without installing
    anything (the line under the buttons says where). The *Output* card sets
-   the folder (by default `./<target folder>` in the folder the GUI was started
-   from) and `--suffix`, the word added to the output names.
+   the folder and `--suffix`, the word added to the output names. Left empty,
+   the folder is `catppuccinizer/images` (`luts`, `themes`) in your Pictures
+   folder (`XDG_PICTURES_DIR` of `user-dirs.dirs`: `~/Pictures`, `~/Images`…;
+   the home without one), and the command says so with `-o`: the command line
+   alone writes into the current folder (`./images`), which for a GUI started
+   from a launcher would be the home.
 
 The *Command* box always shows the exact `catppuccinize …` line the page runs,
 with the error the command line would give when something is missing (hover a

@@ -44,7 +44,7 @@ from ..cli import GUI_PORT as PORT, GUI_PORT_HELP
 from ..core.palette import ACCENTS, FLAVOR_TITLES, FLAVORS, PALETTES, TARGETS
 from ..core.archives import ArchiveError
 from ..core.online import NetworkError, prune_downloads, thumbnail as online_thumbnail
-from ..core.paths import cache_dir, prune, user_dir
+from ..core.paths import cache_dir, prune, user_dir, user_home
 from ..core.options import STEPS, active, analysis, image_file
 from ..core.recolor import NO_ACCENT_METHODS
 from ..core.target import discover
@@ -86,7 +86,7 @@ def schema(targets):
     for name, t in targets.items():
         out.append({
             "name": name, "help": t.help, "summary": summary(t.doc),
-            "description": t.doc or "", "default_out": t.default_out,
+            "description": t.doc or "", "default_out": t.default_out, "out": str(gui_out(t)),
             "default_accent": list(t.default_accent), "accent_also": t.accent_also,
             "has_locations": t.has_locations, "links": list(t.links),
             "online": [s.info() for s in t.online],
@@ -99,6 +99,14 @@ def schema(targets):
             "accents": ACCENTS, "map_targets": TARGETS, "no_accent_methods": list(NO_ACCENT_METHODS),
             "palettes": {f: {k: "#" + v for k, v in p.items()} for f, p in PALETTES.items()},
             "askpass": bool(askpass()), "places": places()}
+
+
+def gui_out(t):
+    """Where Build writes when the form leaves -o empty: catppuccinizer/<images, themes…>
+    in the user's Pictures folder (xdg-user-dirs: ~/Pictures, ~/Images…), the home without
+    one. The command line writes into the current folder, which for a GUI started from a
+    launcher is the home: ~/images, ~/themes."""
+    return (user_dir("PICTURES", ("Pictures", "Images")) or user_home()) / "catppuccinizer" / t.default_out
 
 
 def places():
@@ -357,11 +365,19 @@ class App:
         values = body.get("values") or {}
         if err := check_values(values, self.options[name]):
             return {"error": err}
-        argv = build_argv(name, values, self.options[name])
+        argv = build_argv(name, self.with_out(name, values), self.options[name])
         a, err = check_argv(argv, self.parser)
         sudo = bool(body.get("sudo"))
         return {"argv": argv, "command": command_line(argv, sudo), "error": err,
                 "out": str(a.out) if a else None}
+
+    def with_out(self, name, values):
+        """values with -o set to gui_out() when the form leaves it empty, so that the
+        command shown writes where the run does; not for Restore and Configure, which
+        build nothing."""
+        if values.get("out") or values.get("restore") or values.get("configure"):
+            return values
+        return {**values, "out": str(gui_out(self.targets[name]))}
 
     def run(self, body):
         c = self.command(body)
@@ -429,7 +445,7 @@ class App:
         if err := check_values(values, self.options[name]):
             return {"error": err}
         values = {k: v for k, v in values.items() if k not in STEPS and k != "dry_run"}
-        argv = [*build_argv(name, values, self.options[name]), "--names", "--json"]
+        argv = [*build_argv(name, self.with_out(name, values), self.options[name]), "--names", "--json"]
         a, err = check_argv(argv, self.parser)
         if err:
             return {"error": err}

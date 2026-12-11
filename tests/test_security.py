@@ -583,7 +583,9 @@ class GuiRequests(unittest.TestCase):
         # unknown keys never reach the command line; a negative number is a value
         status, r = self.request("/api/command", {"target": "image", "values": {
             "images": ["a.png"], "apply": True, "shell": "rm -rf ~", "keep_lum": "-0.5"}})
-        self.assertEqual(r["argv"], ["image", "a.png", "--keep-lum", "-0.5"])
+        argv = r["argv"]
+        i = argv.index("-o")                                   # the GUI's default folder
+        self.assertEqual(argv[:i] + argv[i + 2:], ["image", "a.png", "--keep-lum", "-0.5"])
         self.assertIn("between 0 and 1", r["error"])           # the command line's own check
 
     def test_bodies(self):

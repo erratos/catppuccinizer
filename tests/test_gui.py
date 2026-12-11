@@ -139,7 +139,8 @@ class Gui(unittest.TestCase):
         self.assertIn("single flavour and a single accent", r["error"])
         r = self.call("/api/command", {"target": "limine", "values": {"apply": True}, "sudo": True})
         self.assertIsNone(r["error"])                                       # mauve by default
-        self.assertEqual(r["command"], "sudo catppuccinize limine --apply")
+        out = gui.gui_out(self.app.targets["limine"])
+        self.assertEqual(r["command"], f"sudo catppuccinize limine -o {out} --apply")
 
     def test_colours_before_a_run(self):
         with tempfile.TemporaryDirectory() as d:
@@ -317,6 +318,30 @@ class Places(unittest.TestCase):
                 labels = {p["label"]: p["path"] for p in gui.places()}
             self.assertEqual(labels["Pictures"], str(home / "Bilder"))
             self.assertEqual(labels["Downloads"], str(home / "Downloads"))
+
+
+class DefaultOut(unittest.TestCase):
+    """With -o left empty, the GUI builds into catppuccinizer/<images, themes…> in the
+    Pictures folder, and says so in the command; Restore and Configure get no -o."""
+
+    def test_pictures_folder(self):
+        with tempfile.TemporaryDirectory() as d:
+            home = Path(d)
+            (home / ".config").mkdir()
+            (home / "Bilder").mkdir()
+            (home / ".config/user-dirs.dirs").write_text('XDG_PICTURES_DIR="$HOME/Bilder"\n')
+            with mock.patch.dict(os.environ, {"HOME": str(home), "XDG_CONFIG_HOME": ""}):
+                app = App()
+                r = app.command({"target": "image", "values": {"images": ["a.png"]}})
+                self.assertEqual(r["argv"][-2:], ["-o", str(home / "Bilder/catppuccinizer/images")])
+                self.assertEqual(r["out"], str(home / "Bilder/catppuccinizer/images"))
+                r = app.command({"target": "image", "values": {"images": ["a.png"], "out": "/x"}})
+                self.assertEqual(r["argv"][-2:], ["-o", "/x"])
+                r = app.command({"target": "plymouth", "values": {"restore": True}})
+                self.assertNotIn("-o", r["argv"])
+                (home / ".config/user-dirs.dirs").unlink()
+                (home / "Bilder").rmdir()                       # no Pictures folder: the home
+                self.assertEqual(gui.gui_out(app.targets["grub"]), home / "catppuccinizer/themes")
 
 
 class SudoSession(unittest.TestCase):

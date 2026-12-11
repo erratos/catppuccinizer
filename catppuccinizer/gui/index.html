@@ -646,7 +646,7 @@ function render() {
   const options = t.options.filter((o) => (o.role === "option" && !isSetting(o)) || (o.role === "common" && !COMMON_WIDGETS.has(o.dest)));
   if (options.length) cards.push(card(++n, "Options", optionsCard(options)));
   // where, and how the results are named (--suffix)
-  cards.push(card(++n, "Output", [pathField(opt("out"), { placeholder: `${tidy(S.schema.cwd)}/${t.default_out}`, accept: "dir" }),
+  cards.push(card(++n, "Output", [pathField(opt("out"), { placeholder: tidy(t.out), accept: "dir" }),
     h("p", { class: "hint" }, steps().length ? "Build writes here only; the system is changed by the Install / Apply buttons (try them with Dry run first)."
       : "Nothing is written outside this folder."),
     opt("suffix") ? h("div", { class: "opts", style: { marginTop: "10px" } }, optionField(opt("suffix"))) : null]));
