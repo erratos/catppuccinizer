@@ -34,6 +34,12 @@ what a front-end needs to show it:
   first by the GUI; accept: what a path is ("image", "images" = image files or
   folders, "dir", "file");
 - range: (low, high), checked after parsing ("--keep-lum must be between 0 and 1");
+- level: how prominent the GUI makes it (LEVELS): "essential" always shown (the
+  source, flavour, accent, method, the steps and the system settings), "tune"
+  shown when it counts for the current choices (the settings of the method
+  chosen), "advanced" folded under Advanced (the analysis options, the system
+  steps' own options: --esp, --conf). By default from scope and stage (see
+  _level()); given for the cases apart (--auto-fit, -m: advanced);
 - gui: False keeps it out of the GUI forms (--colours: the GUI shows that list
   by itself; --list repeats its system locations and other sources);
 - action: an argparse Action class, for an option that does its work while the
@@ -51,6 +57,7 @@ STEPS = SYSTEM_STAGES                  # Target methods, each with its option (s
 SCOPES = ("common", "method", "target")          # + "method:<name>"
 SUDO = (None, "run")
 ACCEPT = (None, "image", "images", "dir", "file")
+LEVELS = ("essential", "tune", "advanced")
 KINDS = ("bool", "optional", "choice", "multichoice", "int", "float", "path", "text",
          "flavor", "accent", "map", "colour")
 
@@ -67,7 +74,7 @@ class Option:
               nargs=None, metavar=None, const=None, switch=False, extend=False,
               required=None, kind=None, range=None, accept=None, source=None, group=None,
               explain=None, image=None, scope="target", stage="build", sudo=None,
-              when=None, needs=None, unless=None, empty=None, gui=True, action=None):
+              when=None, needs=None, unless=None, empty=None, gui=True, action=None, level=None):
         if not flags:
             raise ValueError("an option needs at least one flag or a name")
         self.flags = tuple(flags)
@@ -91,6 +98,9 @@ class Option:
         self.when = {k: list(v) if isinstance(v, (list, tuple)) else [v]
                      for k, v in (when or {}).items()} or None
         self.kind = kind or self._kind()
+        if level is not None and level not in LEVELS:
+            raise ValueError(f"{self.dest}: level {level!r}, expected one of {', '.join(LEVELS)}")
+        self.level = level or self._level()
 
     def __repr__(self):
         return f"Option({', '.join(map(repr, self.flags))})"
@@ -111,6 +121,17 @@ class Option:
         if self.type is Path or self.accept or self.positional:
             return "path"
         return "text"
+
+    def _level(self):
+        """The level by default: the settings of one method are tuned; what the system
+        steps and the analysis take besides is advanced; the rest is essential."""
+        if self.source or self.scope in ("common", "method") or is_step(self):
+            return "essential"
+        if self.scope.startswith("method:"):
+            return "tune"
+        if self.stage in ("analyse", "install", "apply", "test", "restore"):
+            return "advanced"
+        return "essential"
 
     @property
     def multiple(self):
@@ -159,7 +180,7 @@ class Option:
             "image": self.image, "range": list(self.range) if self.range else None,
             "group": self.group, "when": self.when, "needs": self.needs, "unless": self.unless,
             "empty": self.empty,
-            "scope": self.scope, "stage": self.stage,
+            "scope": self.scope, "stage": self.stage, "level": self.level,
             "sudo": self.sudo, "accept": self.accept,
             "role": ("source" if self.source else "step" if is_step(self)
                      else "preview" if self.stage == "preview"
@@ -327,7 +348,7 @@ COMMON = [
                    "Plymouth: each group of images and the progress bar): PART=ACCENT gives one "
                    "its own accent, e.g. -a mauve wallpaper=peach."),
     Option("-m", "--map", label="Colour remapping", nargs="+", extend=True, default=[], metavar="NAME=TARGET", kind="map",
-           scope="common", when={"analysis.remappable": [True]},
+           scope="common", when={"analysis.remappable": [True]}, level="advanced",
            help="override the colour mapping: white=mauve, ui.white=text, '#ffad03=peach'",
            explain="Each source colour is sent to a Catppuccin colour automatically: grays to "
                    "the neutral ramp (base to text, by lightness), saturated colours to the "

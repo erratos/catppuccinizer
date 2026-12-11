@@ -97,7 +97,7 @@ SEPARATION = Option("--separation", label="Colour separation", type=float, defau
                             "auto, more colours also rebuild the image better, so keys may be "
                             "picked where lut was.")
 AUTO_FIT = Option("--auto-fit", label="Auto: keys tolerance", type=float, default=FIT_THRESHOLD,
-                  range=(0, 30), scope="method", when={"method": ["auto"]},
+                  range=(0, 30), scope="method", when={"method": ["auto"]}, level="advanced",
                   help=f"auto: how far the source colours may be from rebuilding the image for "
                        f"keys to be picked; higher = keys more often (default: {FIT_THRESHOLD:g})",
                   explain="auto picks keys when the colours it found rebuild the image almost "

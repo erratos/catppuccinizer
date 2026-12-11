@@ -70,6 +70,29 @@ class Declarations(unittest.TestCase):
                 if o.scope != "target":  # core options never need root
                     self.assertIsNone(o.sudo)
 
+    def test_level_is_coherent(self):
+        """Every option has a level (core.options.LEVELS); the sources, flavour, accent,
+        method, steps and system settings are essential; a method's own settings are
+        never essential; the system steps' own options (--esp…) are advanced."""
+        for name, _, o in every_option():
+            with self.subTest(target=name, option=o.dest):
+                self.assertIn(o.level, options.LEVELS)
+                if o.source or options.is_step(o) or o.dest in ("flavor", "accent", "method"):
+                    self.assertEqual(o.level, "essential")
+                if o.stage == "configure" and o.dest not in ("configure",) and name != "grub":
+                    self.assertEqual(o.level, "essential")
+                if o.scope.startswith("method:"):
+                    self.assertNotEqual(o.level, "essential")
+                if o.stage in ("install", "apply", "test", "restore") and not options.is_step(o) and o.scope != "common":
+                    self.assertEqual(o.level, "advanced")
+        opts = {o.dest: o for o in TARGETS["image"].all_options()}
+        self.assertEqual((opts["auto_fit"].level, opts["map"].level, opts["separation"].level,
+                          opts["lutgen_algo"].level, opts["lutgen_radius"].level),
+                         ("advanced", "advanced", "tune", "tune", "advanced"))
+        self.assertEqual({o.dest: o for o in TARGETS["grub"].all_options()}["gfxpayload"].level, "advanced")
+        with self.assertRaises(ValueError):
+            options.Option("--x", help="x", level="hidden")
+
     def test_steps_have_their_option(self):
         for name, t in TARGETS.items():
             with self.subTest(target=name):

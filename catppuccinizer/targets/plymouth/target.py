@@ -128,7 +128,8 @@ OPTIONS = [
            empty="the theme in use is recoloured (when it is a catppuccinizer result, the "
                  "theme it was made from)",
            help="installed theme name or theme folder (default: the theme in use)"),
-    Option("--no-status", label="No -status variant", switch=True, help="skip the -status variants"),
+    Option("--no-status", label="No -status variant", switch=True, level="advanced",
+           help="skip the -status variants"),
     SEPARATION.replace(when={}),
     PREVIEW_ANIMATION,
     step("install", sudo="run",

@@ -70,7 +70,7 @@ OPTIONS = [
                 ">1 neutral ones; usually with --lutgen-preserve (default 1)"),
     *(Option(f"--lutgen-{name.replace('_', '-')}", type=typ, metavar=metavar, help=help_,
              label=LABELS[name],
-             scope="method:lutgen", group=GROUP,
+             scope="method:lutgen", group=GROUP, level="advanced",     # each algorithm's own
              when={"method": ["lutgen"],
                    "lutgen_algo": [a for a, (_, allowed) in ALGORITHMS.items() if name in allowed]},
              **({"image": "options-lutgen-blend.jpg", "explain": BLEND}

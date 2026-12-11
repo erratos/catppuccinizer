@@ -63,6 +63,8 @@ class Gui(unittest.TestCase):
         self.assertEqual(kinds["lutgen_algo"]["when"], {"method": ["lutgen"]})
         self.assertEqual(kinds["lutgen_radius"]["when"], {"method": ["lutgen"], "lutgen_algo": ["blur"]})
         self.assertEqual(kinds["map"]["when"], {"analysis.remappable": [True]})
+        self.assertEqual([kinds[d]["level"] for d in ("images", "keep_lum", "auto_fit")],
+                         ["essential", "tune", "advanced"])     # where the page puts them
         self.assertNotIn("colours", kinds)               # lists, does not run: not in the form
         self.assertTrue(image["has_colours"])
         self.assertIsNone(image["accent_also"])          # lut: the accents are dimmed

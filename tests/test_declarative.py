@@ -246,7 +246,11 @@ class Settings(Home):
         flags = [f for o in t.all_options() for f in o.flags]
         self.assertLess(flags.index("--restore"), flags.index("--timeout"))
         self.assertLess(flags.index("--title"), flags.index("--configure"))
+        self.assertEqual({o.dest: o.level for o in t.all_options()}["title"], "essential")
+        t = declarative.load(self.write(USER_TOML + SETTINGS_TOML.replace('help = "free text"', 'help = "free text"\nlevel = "advanced"')))
+        self.assertEqual({o.dest: o.level for o in t.all_options()}["title"], "advanced")
         for change, msg in (
+                (('help = "free text"', 'help = "free text"\nlevel = "hidden"'), "expected one of essential, tune, advanced"),
                 (('name = "style"', 'name = "timeout"'), "name must be unique"),
                 (('min = -1', 'min = -1\nchoices = ["a"]'), "checked by choices"),
                 (('max = 60\n', ''), "checked by choices"),

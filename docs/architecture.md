@@ -388,6 +388,7 @@ option), then:
 | `accept` | for a path: `image`, `images` (files or folders), `dir`, `file` |
 | `range` | `(low, high)`: checked after parsing, shown as a slider |
 | `kind` | the GUI control when it cannot be guessed (`colour`: a palette colour) |
+| `level` | how prominent the GUI makes it: `essential` (always shown), `tune` (shown when it counts for the current choices), `advanced` (folded under *Advanced*). By default: the sources, the common options, `--method`, the steps and the system settings are essential; a method's own settings (`scope="method:<name>"`) are tuned; what the analysis and the system steps take besides (`--esp`, `--conf`) is advanced. Given for the cases apart: `--auto-fit`, `-m`, each lutgen algorithm's own knobs, Plymouth's `--no-status` (advanced); Limine's `--style`, the lut target's `--hald-level` / `--cube-size` (tune) |
 
 `tests/test_options.py` checks every declared option (a help, a known stage,
 `sudo` only on a system stage, `when` naming existing options, one step option
@@ -538,6 +539,8 @@ help = "seconds before the default entry boots (not set: 5)"
 after = "/etc/default/grub.d/*.cfg"   # (optional) files read after `file` that may set
                                       # the key again: the value shown is theirs, and
                                       # writing says it has no effect (also in `set`)
+level = "advanced"                    # (optional) essential (default), tune or advanced:
+                                      # where the GUI shows it
 min = -1                              # checked by min and max,
 max = 3600
 # choices = ["menu", "hidden"]        # or choices,

@@ -258,6 +258,9 @@ GUI without GUI code:
   declare its source this way);
 - `choices` become buttons, a `range` a slider, `kind="colour"` a palette
   colour list;
+- `level` says how prominent an option is: `essential`, `tune` (shown when it
+  counts) or `advanced` (folded); by default from its scope and stage
+  ([Architecture](architecture.md#options));
 - `when`, `needs` and `unless` grey an option out while it has no effect, with
   the reason as its tooltip: `--lutgen-*` without `--method lutgen`, Limine's
   `--style` without a wallpaper (`needs`), two options that exclude each other

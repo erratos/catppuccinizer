@@ -28,14 +28,16 @@ CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 
 
 def setting(flag, help, check=None, choices=None, label=None, metavar=None, explain=None,
-            sudo=None):
+            sudo=None, level=None):
     """The option of a setting: a value checked by check (a function of the text:
-    the value to write, or ValueError) or one of choices, or DEFAULT."""
+    the value to write, or ValueError) or one of choices, or DEFAULT. level: as for
+    Option (essential by default)."""
     if (check is None) == (choices is None):
         raise ValueError(f"{flag}: a setting is checked by a function or by its choices")
     if choices is not None:
         return Option(flag, help=help, label=label, choices=[*choices, DEFAULT], default=None,
-                      metavar=metavar, explain=explain, stage="configure", sudo=sudo, kind="choice")
+                      metavar=metavar, explain=explain, stage="configure", sudo=sudo, kind="choice",
+                      level=level)
 
     def kind(text):
         text = str(text).strip()
@@ -44,7 +46,7 @@ def setting(flag, help, check=None, choices=None, label=None, metavar=None, expl
         except ValueError as e:              # argparse prints the message itself
             raise argparse.ArgumentTypeError(f"{text!r}: expected {e}, or {DEFAULT}") from None
     return Option(flag, help=help, label=label, type=kind, default=None, metavar=metavar,
-                  explain=explain, stage="configure", sudo=sudo, kind="text")
+                  explain=explain, stage="configure", sudo=sudo, kind="text", level=level)
 
 
 def setting_options(options):

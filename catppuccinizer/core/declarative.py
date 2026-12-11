@@ -64,7 +64,7 @@ SCHEMA = {                 # key: (type, required)
     "settings": {"name": (STR, True), "file": (STR, True), "key": (STR, True), "help": (STR, True),
                  "label": (STR, False), "choices": (STRS, False), "min": (INT, False),
                  "max": (INT, False), "pattern": (STR, False), "what": (STR, False),
-                 "after": (STR, False)},
+                 "after": (STR, False), "level": (STR, False)},
 }
 
 
@@ -311,7 +311,7 @@ class TomlTarget(Target):
                          if "pattern" in st else plain_text(200, forbid='"$`\\'))
                 o = setting(f"--{st['name']}", help=st["help"], label=st.get("label"), check=check,
                             choices=st.get("choices"), metavar=None if "choices" in st else "VALUE",
-                            sudo="run" if self.configure_sudo else None)
+                            sudo="run" if self.configure_sudo else None, level=st.get("level"))
             except (re.error, ValueError) as e:
                 raise SystemExit(f"{w}: {e}") from None
             if not VARIABLE.fullmatch(st["key"]):

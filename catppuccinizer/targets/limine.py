@@ -167,7 +167,7 @@ OPTIONS = [
                 "one limine.conf sets (empty: only the menu colours change)"),
     # how the wallpaper is recoloured and shown: only when there is one to recolour
     *recolor.method_options(needs=WALLPAPER),
-    Option("--style", label="Wallpaper style", choices=["stretched", "centered", "tiled"], needs=WALLPAPER,
+    Option("--style", label="Wallpaper style", choices=["stretched", "centered", "tiled"], needs=WALLPAPER, level="tune",
            help="wallpaper_style (default: the current one, or stretched)"),
     step("install", sudo="run", help=f"copy the wallpaper to <ESP>/{WALL_DIR}/ (sudo)"),
     step("apply", sudo="run",

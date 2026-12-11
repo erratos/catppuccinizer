@@ -30,11 +30,11 @@ class LutTarget(Target):
             Option("--format", label="Formats", nargs="+", choices=["hald", "cube"], default=["hald", "cube"],
                    help="file format(s) (default: both)"),
             Option("--hald-level", label="Hald level", type=int, default=8, range=(2, 16),
-                   when={"format": ["hald"]},
+                   when={"format": ["hald"]}, level="tune",
                    help="Hald CLUT level: level^3 pixels square, level^2 points per axis "
                         "(default: 8, 512x512)"),
             Option("--cube-size", label="Cube size", type=int, default=33, range=(2, 256), metavar="N",
-                   when={"format": ["cube"]},
+                   when={"format": ["cube"]}, level="tune",
                    help=".cube points per axis (default: 33)"),
             *recolor.method_options(recolor.NO_ACCENT_METHODS, help="lut = the built-in table, "
                                     "lutgen = a table made by lutgen (default: lut)"),

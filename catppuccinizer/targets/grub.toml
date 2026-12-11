@@ -118,6 +118,7 @@ help = "resolution of the menu: the first of the list the screen supports (not s
 [[configure.settings]]
 name = "gfxpayload"
 label = "Linux resolution"
+level = "advanced"          # rarely changed: under Advanced in the GUI
 file = "/etc/default/grub"
 key = "GRUB_GFXPAYLOAD_LINUX"
 after = "/etc/default/grub.d/*.cfg"
