@@ -25,15 +25,15 @@ from pathlib import Path
 
 from PIL import Image
 
-from ..core import recolor
-from ..core.formats import (anim_frames, anim_info, is_animated, lossless_webp, read_text,
-                            recolour_text, save_animation, write_text)
+from ..core import picture, recolor
+from ..core.formats import is_animated, read_text, recolour_text, write_text
 from ..core.mapping import (colour_report, note_accent_ignored, print_colours, text_colours,
                             text_lookup, uses_accent)
 from ..core.naming import output_name, planned, source_names
 from ..core.online import KDE_WALLPAPERS, WALLHAVEN
-from ..core.options import PREVIEW_ANIMATION, Option, previewing
-from ..core.parts import accent_sets, check_parts
+from ..core.options import PREVIEW_ANIMATION, Option
+from ..core.parts import check_parts
+from ..core.picture import sets_of
 from ..core.palette import FLAVOR_TITLES
 from ..core.sources import WALLPAPER_LINKS, wallpaper_sections
 from ..core.target import Target
@@ -99,20 +99,14 @@ class ImageTarget(Target):
     def outputs(self, a):
         out = []
         for path, src in images(a).items():
-            animated = path.suffix.lower() not in VECTOR and is_animated(path)
-            if a.preview_animation and not animated:
-                continue
-            if path.suffix.lower() in VECTOR:
+            if path.suffix.lower() not in VECTOR:
+                out += picture.outputs(path, src, a)
+            elif not a.preview_animation:
                 uses = uses_accent(vector_colours(path, a))
                 ext = ".png" if a.preview and shutil.which("rsvg-convert") else path.suffix
-            else:
-                method, grp = recolor.plan(path, a, verbose=False)
-                uses = recolor.accent_ignored_reason(method, grp) is None
-                ext = (".webp" if a.preview_animation else ".png" if a.preview
-                       else path.suffix.lower() if animated else recolor.output_suffix(method, path))
-            folder = a.out / "previews" if previewing(a) else a.out
-            out += [planned(folder / f"{output_name(flv, src, name, a.suffix)}{ext}")
-                    for flv in a.flavor for _, name in sets_of(a, src, uses)]
+                folder = a.out / "previews" if a.preview else a.out
+                out += [planned(folder / f"{output_name(flv, src, name, a.suffix)}{ext}")
+                        for flv in a.flavor for _, name in sets_of(a, src, uses)]
         return out
 
     def build(self, a):
@@ -123,37 +117,8 @@ class ImageTarget(Target):
         for path, src in files.items():
             if path.suffix.lower() in VECTOR:
                 self.run_vector(path, src, a)
-                continue
-            animated = is_animated(path)
-            if a.preview_animation and not animated:
-                print(f"{path.name}: a still image, left out of --preview-animation")
-                continue
-            method, grp = recolor.plan(path, a)
-            ignored = recolor.accent_ignored_reason(method, grp)
-            if ignored:
-                note_accent_ignored(a, ignored)
-            frames = anim_info(path) if animated else None
-            for flv in a.flavor:
-                for _, acc in sets_of(a, src, not ignored):
-                    name = output_name(flv, src, acc, a.suffix)
-                    if previewing(a):
-                        (a.out / "previews").mkdir(exist_ok=True)
-                    if a.preview_animation:
-                        dst = a.out / "previews" / f"{name}.webp"
-                        preview_moving(path, frames, method, grp, flv, acc, a, dst)
-                    elif a.preview:
-                        # an animation: its middle frame
-                        src = next(anim_frames(path, {frames[0] // 2})) if animated else path
-                        im = recolor.render(src, method, grp, flv, acc, a)
-                        dst = a.out / "previews" / f"{name}.png"
-                        recolor.side_by_side(src, im, dst, grp if method == "keys" else None)
-                    elif animated:
-                        dst = a.out / f"{name}{path.suffix.lower()}"
-                        write_animation(path, frames, method, grp, flv, acc, a, dst)
-                    else:
-                        im = recolor.render(path, method, grp, flv, acc, a)
-                        dst = recolor.save_image(im, a.out / name, method, path)
-                    print(f"  -> {dst}  (Catppuccin {FLAVOR_TITLES[flv]}{' ' + acc if acc else ''})")
+            else:
+                picture.build(path, src, a)
 
     def run_vector(self, path, src, a):
         colors = vector_colours(path, a)
@@ -179,27 +144,6 @@ class ImageTarget(Target):
                 print(f"  -> {dst}  (Catppuccin {FLAVOR_TITLES[flv]}{' ' + acc if acc else ''})")
 
 
-def write_animation(path, frames, method, grp, flavor, accent, a, dst):
-    """Every frame recoloured, saved in the source's format with its durations and
-    loop (frames: core.formats.anim_info)."""
-    n, durations, loop = frames
-    if n > 100:
-        print(f"  recolouring {n} frames of {path.name}…", flush=True)
-    save_animation(recolor.render_frames(path, method, grp, flavor, accent, a,
-                                         quantize=dst.suffix == ".gif"),
-                   n, dst, durations, loop, lossless=lossless_webp(path))
-
-
-def preview_moving(path, frames, method, grp, flavor, accent, a, dst):
-    """--preview-animation: before | after of every frame, as an animated WebP."""
-    n, durations, _ = frames
-    if n > 100:
-        print(f"  recolouring {n} frames of {path.name}…", flush=True)
-    after = recolor.render_frames(path, method, grp, flavor, accent, a)
-    pairs = ((recolor.on_black(b), recolor.on_black(r)) for b, r in zip(anim_frames(path), after))
-    recolor.preview_animation(pairs, n, dst, durations)
-
-
 def vector_colours(path, a):
     """Colours written in an SVG, mapped to Catppuccin roles, after -m."""
     return text_colours([path], a.map, strict=a.strict_map, group="svg")
@@ -213,11 +157,6 @@ def images(a):
     a.strict_map = len(files) == 1      # with several images, a name may exist in only some
     check_parts(a, list(files.values()))
     return files
-
-
-def sets_of(a, src, uses):
-    """core.parts.accent_sets of one image, by its name (its accent, when it uses one)."""
-    return accent_sets(a, [src] if uses else [])
 
 
 def svg_preview(src, new_text, dst):

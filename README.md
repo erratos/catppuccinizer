@@ -14,6 +14,7 @@ transparency are preserved, and any colour can be remapped by hand.
 | `catppuccinize image` | images: wallpapers, photos, flat art, SVG logos | [Images](docs/images.md) |
 | `catppuccinize plymouth` | boot splash themes: yours, or downloaded ones such as the 80 of [adi1090x](https://github.com/adi1090x/plymouth-themes) | [Plymouth](docs/plymouth.md) |
 | `catppuccinize limine` | the Limine boot menu, with its wallpaper | [Limine](docs/limine.md) |
+| `catppuccinize wallpaper` | the KDE Plasma desktop wallpaper, recoloured and set | [Wallpaper](docs/wallpaper.md) |
 | `catppuccinize ksplash` | the KDE Plasma splash screen shown after login | [KDE splash](docs/ksplash.md) |
 | `catppuccinize grub` | GRUB themes (`theme.txt`, images, icons) | [GRUB](docs/grub.md) |
 | `catppuccinize lut` | a colour table (`.cube`, Hald CLUT) for ffmpeg, GIMP, OBS… | [LUT export](docs/lut.md) |
@@ -102,7 +103,7 @@ More in the [GUI guide](docs/gui.md).
 - [Images](docs/images.md): photo vs flat art, SVG, built-in `lut` vs lutgen,
   every option shown side by side
 - [Plymouth](docs/plymouth.md) ·
-  [Limine](docs/limine.md) · [KDE splash](docs/ksplash.md) · [GRUB](docs/grub.md) ·
+  [Limine](docs/limine.md) · [Wallpaper](docs/wallpaper.md) · [KDE splash](docs/ksplash.md) · [GRUB](docs/grub.md) ·
   [LUT export](docs/lut.md)
 - [Architecture](docs/architecture.md): code layout, core API, writing a new target
   (in Python, or in TOML for a theme folder)

@@ -270,7 +270,7 @@ class System:
             self.remove(path)
 
     # ------------------------------------------------ installed results
-    # A target that installs its results as folders of one system folder keeps their
+    # A target that installs its results as folders (or files) of one system folder keeps their
     # names in its state file ("installed"), with what its apply step replaced
     # ("previous"): restore selects that again, then removes them.
     def install_tree(self, src, base, state, what="name"):
@@ -280,6 +280,17 @@ class System:
         data = self.load_state(state)
         dst = place(base, src.name, what)
         self.copy_tree(src, dst)
+        data["installed"] = sorted({*data.get("installed", []), src.name})
+        self.save_state(state, data)
+        return dst
+
+    def install_file(self, src, base, state, what="name"):
+        """install_tree for a single file: base/<its name>, added to the installed
+        results. Returns the installed file."""
+        src = Path(src)
+        data = self.load_state(state)
+        dst = place(base, src.name, what)
+        self.copy_file(src, dst)
         data["installed"] = sorted({*data.get("installed", []), src.name})
         self.save_state(state, data)
         return dst

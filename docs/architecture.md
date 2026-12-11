@@ -23,6 +23,7 @@ catppuccinizer/
     lutgen.py         --lutgen-* options, runs the external lutgen binary
     formats.py        colours written as text (QML, SVG/SVGZ, theme files), animations (GIF, WebP)
     folder.py         a theme folder recoloured by parts: text files, images, animations
+    picture.py        one picture (still or animated) recoloured: image and wallpaper targets
     textscreen.py     a boot menu's text screen (bitmap font, cells, margin), for previews
     paths.py          cache / restore state, sudo-aware home and ownership
     naming.py         output names (catppuccin-<flavor>-<source>[-<accent>][-<suffix>])
@@ -36,6 +37,7 @@ catppuccinizer/
     image.py          images (wallpapers, logos…)
     plymouth/         Plymouth themes (+ preview script)
     limine.py         Limine boot menu
+    wallpaper.py      KDE Plasma desktop wallpaper (read and set over D-Bus)
     ksplash.py        KDE Plasma splash screen
     lut.py            LUT export (Hald CLUT, .cube)
     grub.toml         GRUB themes: a declarative target
@@ -54,6 +56,7 @@ tests/
   test_previews.py    --preview / --preview-animation: first flavour and accent, no build
   test_folder.py      core.folder (parts of a theme folder) and the "hex" colour syntax
   test_declarative.py TOML targets: schema, trust, discovery, steps in a temporary home
+  test_wallpaper.py   the wallpaper target against a simulated Plasma (screens, apply, restore)
 ```
 
 ## Core API (what targets use)
@@ -80,6 +83,7 @@ tests/
 | `recolor.accent_ignored_reason(method, grp)` | why the accent has no effect on an image, or None |
 | `clut.apply_cube` / `resample` / `read_hald` / `write_hald` / `write_cube` | 3D LUT application and files |
 | `formats.collect_text_colours(files, syntax)` / `recolour_text_file(f, lookup, syntax)` | colours inside text files, written as `qml`, `svg` or `hex` (`"#rrggbb"` strings: GRUB's `theme.txt`); `syntax_of(path)` from the extension |
+| `picture.outputs(path, src, a)` / `build(path, src, a)` | one raster picture (still, or animated GIF / WebP) recoloured for every flavour and accent, as the image target does (and the wallpaper targets): what it would write, and writing it (`--preview`, `--preview-animation` included) |
 | `folder.Part(name, kind, files)` / `analyse(root, parts, a)` / `results(a, fold, parts)` / `colours(fold)` / `write(fold, flavor, accents, a, out_of, done)` / `preview_still` / `preview_moving` | a theme folder recoloured as a whole ([below](#theme-folders)) |
 | `mapping.text_colours(files, maps, strict, group)` / `text_lookup(colors, flavor, accent)` | the colours of text files mapped to roles, after `-m`; their `{#source: #new}` for a flavour and accent |
 | `formats.is_animated(f)` / `anim_info` / `anim_frames` / `anim_sample` / `save_animation(...)` | animated GIF and WebP, streamed frame by frame; `anim_sample`: 24 evenly spaced frames (RGBA images) for the detection |
@@ -87,7 +91,7 @@ tests/
 | `paths.cache_dir()` / `give_back(path)` | where to store things (the invoking user's home under sudo), sudo ownership |
 | `paths.state_file(target, system)` | where a step keeps what `restore` needs (the theme in use before…) |
 | `system.System` | `copy_tree`, `copy_file`, `write_text(…, backup=True)`, `remove`, `run`, `load_state` / `save_state`: every change a step makes, printed (only listed with `--dry-run`) |
-| `System.install_tree(src, base, state)` / `keep_previous(state, current, name)` / `restore_state(state)` / `uninstall(state, base, names)` | results installed as folders of one system folder: copied and remembered; what apply replaced, remembered once; for restore, the state and the installed names (checked); removed |
+| `System.install_tree(src, base, state)` / `install_file(src, base, state)` / `keep_previous(state, current, name)` / `restore_state(state)` / `uninstall(state, base, names)` | results installed as folders (or files) of one system folder: copied and remembered; what apply replaced, remembered once; for restore, the state and the installed names (checked); removed |
 | `system.get_variable(text, key)` / `set_variable(text, key, value, raw)` / `unquote(raw)` | a `KEY="value"` file (`/etc/default/grub`): the raw value; the text with it set (checked and quoted), restored (`raw`) or removed (`None`), the rest byte for byte |
 | `system.get_ini(text, section, key)` / `set_ini(text, section, key, value)` / `config_text(path)` | an INI file (`plymouthd.conf`): a key of a section read, set or removed (`None`), the rest byte for byte; a configuration file as it is (`""` when missing) |
 | `settings.setting(flag, help, check=… / choices=…)` / `integer` / `decimal` / `pattern` / `plain_text` | a [system setting](#system-settings) and the checks of its value (`default` always accepted) |
