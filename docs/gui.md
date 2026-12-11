@@ -91,12 +91,20 @@ without your choices. `--port N` picks the port (`0`: any free one),
    option opens a longer explanation and, for the colour options, a comparison
    picture (click it to enlarge). The flavours, the accents, the method, the
    remapping and the system steps have one too. An option that has no effect
-   with the current choices is greyed, and hovering it says why:
+   with the current choices is greyed, and the reason is written under it:
    `--hald-level` / `--cube-size` need their format; for Limine, `--style`
-   needs a wallpaper.
+   needs a wallpaper (the method's reason is written once, under its
+   buttons, with **Choose wallpaper…**).
    Preview, Build and the system steps are greyed the same way when their
-   command would fail (several accents for Install, no animation for
-   Preview animation…): the tooltip gives the command line's own message.
+   command would fail, and the command line's own message is written under
+   them (Build's under the command), one line per reason: *Install, Apply,
+   Test: … need a single flavour and a single accent*. A known reason comes
+   with the button that fixes it: **Use red only** (the first of the accents
+   chosen), **System locations…** when the source is missing, **Clear
+   --preview** when two options exclude each other. Each button's tooltip
+   ends with its command; pointing at a button, with the mouse or the
+   keyboard, shows its command and where it writes without moving anything
+   on the page.
 6. **Live preview**: as soon as an image is chosen (`image`, Limine's
    wallpaper), the top of the right column shows it recoloured, updated as you
    change the flavour, the accent, the method, the sliders or `-m`. Drag across

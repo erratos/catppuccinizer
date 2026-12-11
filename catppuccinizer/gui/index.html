@@ -227,7 +227,14 @@ input[type=range] { accent-color: var(--accent); width: 100%; }
 .btn .badge { margin-left: 6px; vertical-align: 1px; }
 .actions.first { margin-top: 0; }
 .previews { display: contents; }
-.hint.dest { margin: 10px 0 8px; overflow-wrap: anywhere; }
+.hint.dest { margin: 10px 0 8px; overflow-wrap: anywhere; min-height: 3em; }
+.blocked:empty { display: none; }
+.blocked { margin: 8px 0 0; display: grid; gap: 4px; }
+.blocked .why { font-size: 12.5px; color: var(--subtext0); display: flex; gap: 4px 8px; align-items: center; flex-wrap: wrap; }
+.blocked .why b { color: var(--yellow); font-weight: 600; }
+.err .fix { margin-left: 6px; }
+.offwhy { font-size: 12px; color: var(--yellow); margin: 6px 0 0; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.offwhy.hidden { display: none; }
 .stepgroup { display: inline-flex; gap: 8px; align-items: center; }
 .steparg { display: inline-flex; gap: 6px; align-items: center; color: var(--subtext0); font-size: 13px; margin-left: -2px; }
 .steparg input { width: 64px; }
@@ -388,6 +395,7 @@ dialog::backdrop { background: rgba(0,0,0,.55); backdrop-filter: blur(2px); }
         <button class="btn primary big" id="runbtn" title="Write the result into the output folder, without installing anything">Build</button>
         <label class="check" id="sudobox" title="Run the previews and Build, and the analysis of the source colours, with sudo: to read files only root can read (Limine: the wallpaper on the ESP). The steps marked sudo always use it."><input type="checkbox" id="sudo"> with sudo</label>
       </div>
+      <div class="blocked" id="blockedmain"></div>
       <p class="hint dest" id="destline"><span id="dest"></span> <a href="#" id="outtoggle" class="hidden">Change…</a></p>
       <div id="outfold" class="hidden"></div>
       <p class="hint hidden" id="systemlink"></p>
@@ -417,6 +425,7 @@ dialog::backdrop { background: rgba(0,0,0,.55); backdrop-filter: blur(2px); }
     <label class="check" id="drybox" title="Build as usual, then only list what the system steps would change (--dry-run); a step marked sudo still asks for the password, to read the system"><input type="checkbox" id="dryrun"> Dry run</label>
     <span class="sp"></span><span id="stepsq"></span>
   </div>
+  <div class="blocked" id="blockedsteps"></div>
   <div id="stepshelp"></div>
 </div>
 
@@ -483,7 +492,7 @@ const TOKEN = new URLSearchParams(location.search).get("t") || "";
 const $ = (id) => document.getElementById(id);
 const S = { schema: null, target: null, values: {}, sudo: {}, dry: {}, page: {}, outOpen: false, colourEdit: {}, hover: null, job: null, since: 0, cmd: null, lastOut: null,
             colourCache: new Map(), colourError: null, colourSeq: 0, colourLoading: null, names: null, namesSeq: 0, helpOpen: new Set(),
-            btnErr: {}, stepArgs: {}, parts: {}, live: null, liveBusy: false, livePending: false, liveImage: {},
+            btnErr: {}, btnCmd: {}, stepArgs: {}, parts: {}, live: null, liveBusy: false, livePending: false, liveImage: {},
             settings: {}, several: {} };
 
 // ------------------------------------------------------------------ helpers
@@ -696,13 +705,13 @@ function render() {
       h("div", { class: "touches" }, h("span", { class: "tag " + kind }, words),
         t.touches ? h("span", {}, `They change ${t.touches}.`) : null,
         h("span", {}, "Each one first lists what it will change (a dry run) and waits for your OK.")),
-      $("steps"), $("stepopts"), $("stepshelp")]) : null;
+      $("steps"), $("blockedsteps"), $("stepopts"), $("stepshelp")]) : null;
     const settings = t.has_settings ? card(null, "System settings", settingsCard(t)) : null;
     const adv = sysOpts.length ? h("section", { class: "card" }, h("details", { class: "mgroup", style: { margin: 0, border: 0, padding: 0 }, open: sysOpts.some((o) => givenVal(o.dest)) },
       h("summary", {}, "Advanced", h("span", { class: "why" }, ` — where the system steps look: ${sysOpts.map(nice).join(", ")}`)),
       h("div", { class: "opts" }, sysOpts.map(optionField)))) : null;
     for (const c of [steps_, settings, adv].filter(Boolean)) { c.dataset.tab = "system"; cards.push(c); }
-  } else $("parking").append($("steps"), $("stepopts"), $("stepshelp"));
+  } else $("parking").append($("steps"), $("blockedsteps"), $("stepopts"), $("stepshelp"));
   form.replaceChildren(...cards.filter(Boolean));
   showPage(page);
   // the output folder and --suffix: under Build, folded ("Change…")
@@ -1136,7 +1145,7 @@ function mapEditor() {
 function settingsCard(t) {
   const conf = opt("configure");
   const btn = h("button", { class: "btn", "data-step": "configure", title: conf.help, onclick: () => run("configure"),
-    onmouseenter: () => { S.hover = "configure"; updateCommand(); }, onmouseleave: () => { S.hover = null; updateCommand(); } },
+    ...hoverOf("configure") },
     "Configure", conf.sudo === "run" && sysBadge()[1].startsWith("some") ? h("span", { class: "badge" }, "sudo") : null);
   const [q, panel] = helpParts({ dest: "__settings", flags: ["the system settings"] }, () => [h("p", {}, conf.explain || conf.help)]);
   return [
@@ -1146,6 +1155,7 @@ function settingsCard(t) {
     h("p", { class: "warn hidden", id: "settingserr" }),
     h("div", { class: "opts" }, settingOpts().map(settingField)),
     h("div", { class: "row settings-actions" }, btn, h("span", { class: "sp" }), q),
+    h("div", { class: "blocked", id: "blockedconf" }),
     panel,
     t.tips.length ? h("details", { class: "tipsbox" }, h("summary", {}, "Tips"),
       h("ul", { class: "tips" }, t.tips.map((x) => h("li", {}, x)))) : null,
@@ -1367,6 +1377,16 @@ function refreshVisibility() {
     el.classList.toggle("hidden", !whenMet(analysisOnly(o.when)));
     el.classList.toggle("off", !!why);
     el.title = why || "";
+    // an option's reason is written under it too, not only in its tooltip; the method's
+    // once under its buttons, not again under each of its settings
+    const methods = el.classList.contains("methods");
+    if (el.classList.contains("opt") || methods) {
+      const same = !methods && el.closest("#methodbody") && opt("method") && offReason(opt("method")) === why;
+      let w = methods ? (el.nextElementSibling?.classList.contains("offwhy") ? el.nextElementSibling : null) : el.querySelector(":scope > .offwhy");
+      if (why && !same && !w) { w = h("p", { class: "offwhy" }); if (methods) el.after(w); else el.append(w); }
+      // the fix only outside a greyed option (whose cover takes the clicks)
+      if (w) { w.replaceChildren(...(why && !same ? [why, methods ? fixFor(why) : null] : []).filter(Boolean)); w.classList.toggle("hidden", !why || !!same); }
+    }
     el.querySelectorAll("input, select, textarea, button:not(.qbtn)").forEach((c) => { c.disabled = !!why; });
   });
   // a group whose options all wait for another one (the --lutgen-* ones without --method
@@ -1395,9 +1415,15 @@ const previews = () => cur().options.filter((o) => o.role === "preview");
 const isPreview = (step) => previews().some((o) => o.dest === step);
 function renderPreviews(hasSources) {
   $("previewbtns").replaceChildren(...(hasSources ? previews() : []).map((o) => h("button", {
-    class: "btn big", "data-preview": o.dest, title: o.help, onclick: () => run(o.dest),
-    onmouseenter: () => { S.hover = o.dest; updateCommand(); }, onmouseleave: () => { S.hover = null; updateCommand(); } },
+    class: "btn big", "data-preview": o.dest, title: o.help, onclick: () => run(o.dest), ...hoverOf(o.dest) },
     o.label)));
+}
+// Pointing at a button (mouse or keyboard focus) shows its command and where it writes;
+// the command box keeps its height meanwhile, so that nothing under the pointer moves.
+function hoverOf(dest) {
+  const on = () => { const c = $("cmd"); c.style.minHeight = c.offsetHeight + "px"; S.hover = dest; updateCommand(); };
+  const off = () => { if (S.hover !== dest) return; S.hover = null; $("cmd").style.minHeight = ""; updateCommand(); };
+  return { onmouseenter: on, onmouseleave: off, onfocus: on, onblur: off };
 }
 // what a button runs: the form values, plus a preview or one step (null: Build)
 function action(step) {
@@ -1416,7 +1442,7 @@ function renderSteps() {
   $("steps").classList.toggle("hidden", !list.length);
   $("stepopts").classList.toggle("hidden", !list.length);
   $("steps").replaceChildren(...list.map((o) => h("span", { class: "stepgroup" }, h("button", { class: "btn" + (o.dest === "restore" ? " danger" : ""), "data-step": o.dest, title: o.help,
-    onclick: () => run(o.dest), onmouseenter: () => { S.hover = o.dest; updateCommand(); }, onmouseleave: () => { S.hover = null; updateCommand(); } },
+    onclick: () => run(o.dest), ...hoverOf(o.dest) },
     label(o), o.sudo === "run" && sysBadge()[1].startsWith("some") ? h("span", { class: "badge" }, "sudo") : null),
     // a step that takes an optional value (--test [SECONDS]): its value next to the button
     o.kind === "optional" ? h("label", { class: "steparg", title: o.help },
@@ -1453,11 +1479,11 @@ async function updateCommand() {
     : isPreview(S.hover) ? `${label(opt(S.hover))}: the first flavour and accent only, into ${tidy(r.out)}/previews/.`
     : S.hover ? `${label(opt(S.hover))} builds into ${tidy(r.out)} first.`
     : `Build writes into ${tidy(r.out)}${$("sudo").checked ? " (with sudo, handed back to you)" : ""}: nothing installed.`;
-  $("err").classList.toggle("hidden", !r.error);
-  $("err").classList.toggle("invite", !!invite);
-  $("err").replaceChildren(invite ? "" : "⚠ ", r.error || "");
   if (!S.hover) {
-    S.btnErr.build = r.error || null;
+    $("err").classList.toggle("hidden", !r.error);
+    $("err").classList.toggle("invite", !!invite);
+    $("err").replaceChildren(invite ? "" : "⚠ ", r.error || "", ...[fixFor(r.error)].filter(Boolean));
+    S.btnErr.build = r.error || null; S.btnCmd.build = r.command;
     document.querySelectorAll(".emptynote").forEach((n) => n.classList.toggle("hidden", !!r.error));
     updateButtons(); scheduleNames();
   }
@@ -1470,7 +1496,7 @@ async function updateButtons() {
   const acts = [...previews().map((o) => o.dest), ...steps().map((o) => o.dest), ...(cur().has_settings ? ["configure"] : [])];
   const answers = await Promise.all(acts.map((a) => api("/api/command", action(a)).catch(() => ({}))));
   if (S.hover) return;
-  acts.forEach((a, i) => { S.btnErr[a] = invitation(answers[i].error) || answers[i].error || null; });
+  acts.forEach((a, i) => { S.btnErr[a] = invitation(answers[i].error) || answers[i].error || null; S.btnCmd[a] = answers[i].command; });
   if (cur().has_settings && !S.btnErr.configure && !settingOpts().some((o) => vals()[o.dest] !== undefined))
     S.btnErr.configure = "change a setting first (or “default” to undo one)";
   paintButtons();
@@ -1483,13 +1509,67 @@ function paintButtons() {
     b.dataset.help ??= b.title;
     b.classList.toggle("off", off);
     b.setAttribute("aria-disabled", String(off));
-    b.title = busy ? "A run is in progress" : err ? `Not now: ${err}` : b.dataset.help;
+    b.title = (busy ? "A run is in progress" : err ? `Not now: ${err}` : b.dataset.help)
+      + (S.btnCmd[key] ? `\n\n${S.btnCmd[key]}` : "");
   };
   paint($("runbtn"), "build");
   document.querySelectorAll("#previewbtns button").forEach((b) => paint(b, b.dataset.preview));
   document.querySelectorAll("#steps button, .settings-actions button[data-step]").forEach((b) => paint(b, b.dataset.step));
   // the System tab's dot: Install or Apply can run with the current choices
   $("sysready")?.classList.toggle("hidden", !["install", "apply"].some((s) => opt(s) && !S.btnErr[s]));
+  // why the greyed ones cannot run, under them (Build's own: under the command)
+  blocked($("blockedmain"), previews().map((o) => [o.dest, o.label]), busy, S.btnErr.build);
+  blocked($("blockedsteps"), steps().map((o) => [o.dest, label(o)]), busy);
+  blocked($("blockedconf"), opt("configure") ? [["configure", "Configure"]] : [], busy);
+}
+// The reasons of the greyed buttons, one line per reason ("Install, Apply: …") with the
+// fix when one is known (fixFor). Not while a run goes on: that is said in the status.
+function blocked(box, buttons, busy, shown = null) {
+  if (!box) return;
+  const by = new Map();
+  for (const [key, name] of buttons) {
+    const err = S.btnErr[key];
+    if (!err || busy || err === shown) continue;
+    by.set(err, [...(by.get(err) || []), name]);
+  }
+  box.replaceChildren(...[...by].map(([err, names]) => h("div", { class: "why" },
+    h("b", {}, names.join(", ")), h("span", {}, err), fixFor(err))));
+}
+// What fixes a known reason, as data: the message of the core (options.check,
+// Target.check) or of the page, and the button that changes the form so that it runs.
+const FIXES = [
+  [/need a single flavour and a single accent/, () => {
+    const f = (vals().flavor || []).find((x) => x !== "all") || opt("flavor").default[0];
+    const a = (vals().accent || []).find((x) => x !== "all" && !x.includes("=")) || cur().default_accent[0];
+    // only what has several: one flavour left as it is stays the default
+    const many = (d) => (vals()[d] || []).filter((x) => !x.includes("=")).length > 1 || (vals()[d] || [])[0] === "all";
+    const fixF = many("flavor"), fixA = many("accent");
+    const what = [fixF ? S.schema.flavor_titles[f] : null, fixA ? a : null].filter(Boolean).join(" and ");
+    return what ? [`Use ${what} only`, () => {
+      if (fixF) setVal("flavor", [f]);
+      if (fixA) setVal("accent", [a, ...(vals().accent || []).filter((x) => x.includes("="))]);
+      render();
+    }] : null;
+  }],
+  [/see --list|^Choose .* to start/, () => {
+    const o = cur().options.find((x) => x.role === "source");
+    return o && cur().has_locations ? ["System locations…", () => openLocations(o, (paths) => paths?.length && setVal(o.dest, o.multiple ? paths : paths[0], true))] : null;
+  }],
+  [/^No effect without (-[\w-]+)/, (m) => {
+    const o = cur().options.find((x) => x.flags.includes(m[1]) && x.role === "source");
+    return o && cur().has_locations ? [`Choose ${nice(o).toLowerCase()}…`, () => openLocations(o, (paths) => paths?.length && setVal(o.dest, o.multiple ? paths : paths[0], true))] : null;
+  }],
+  [/^use either (\S+) or (\S+)/, (m) => {
+    const o = cur().options.find((x) => x.flags.includes(m[2]));
+    return o ? [`Clear ${m[2]}`, () => setVal(o.dest, undefined, true)] : null;
+  }],
+];
+function fixFor(err) {
+  for (const [re, make] of FIXES) {
+    const m = err && re.exec(err), fix = m && make(m);
+    if (fix) return h("button", { class: "btn small fix", onclick: fix[1] }, fix[0]);
+  }
+  return null;
 }
 
 // ------------------------------------------------------------ live preview
