@@ -285,6 +285,12 @@ input[type=range] { accent-color: var(--accent); width: 100%; }
 .maprow .eq { color: var(--overlay1); }
 .maprow input.bad { border-color: var(--red); }
 .colourlist { margin: 14px 0 10px; }
+.csummary { margin-top: 12px; padding: 9px 12px; background: var(--crust); border-radius: 9px; display: flex; gap: 8px 10px; align-items: center; flex-wrap: wrap; font-size: 13px; }
+.csummary .sws { display: inline-flex; gap: 3px; }
+.csummary .sw { width: 14px; height: 14px; border-radius: 50%; border: 1px solid var(--surface2); display: inline-block; }
+.csummary .unused { color: var(--yellow); }
+.csummary .edit { margin-left: auto; color: var(--accent); }
+.btn.fix { border-color: var(--accent); color: var(--accent); background: transparent; }
 .colitem { margin-bottom: 10px; }
 .colhead { color: var(--subtext1); font-size: 13px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .colhead .sw { width: 12px; height: 12px; border-radius: 50%; display: inline-block; box-shadow: inset 0 0 0 1px rgba(127,127,127,.4); }
@@ -475,7 +481,7 @@ dialog::backdrop { background: rgba(0,0,0,.55); backdrop-filter: blur(2px); }
 "use strict";
 const TOKEN = new URLSearchParams(location.search).get("t") || "";
 const $ = (id) => document.getElementById(id);
-const S = { schema: null, target: null, values: {}, sudo: {}, dry: {}, page: {}, outOpen: false, hover: null, job: null, since: 0, cmd: null, lastOut: null,
+const S = { schema: null, target: null, values: {}, sudo: {}, dry: {}, page: {}, outOpen: false, colourEdit: {}, hover: null, job: null, since: 0, cmd: null, lastOut: null,
             colourCache: new Map(), colourError: null, colourSeq: 0, colourLoading: null, names: null, namesSeq: 0, helpOpen: new Set(),
             btnErr: {}, stepArgs: {}, parts: {}, live: null, liveBusy: false, livePending: false, liveImage: {},
             settings: {}, several: {} };
@@ -882,9 +888,77 @@ function coloursCard(t, hasSource) {
   }
   out.push(costLine(t, fl, ac));
 
-  if (hasSource && t.has_colours) out.push(h("div", { id: "colourlist", class: "colourlist" }));
-  if (hasSource && opt("map") && shown(opt("map"))) out.push(mapEditor());
+  // the analysis in one line first; "Edit" unfolds the parts, the source colours and -m
+  if (hasSource && t.has_colours) {
+    const open = colourEditOpen();
+    out.push(h("div", { class: "csummary", id: "coloursummary" }),
+      h("div", { id: "colourfold", class: open ? "" : "hidden" }, h("div", { id: "colourlist", class: "colourlist" }),
+        opt("map") && shown(opt("map")) ? mapEditor() : null));
+  } else if (hasSource && opt("map") && shown(opt("map"))) out.push(mapEditor());
   return out;
+}
+// The colours' details (parts, source colours, -m): folded under the summary, open by
+// themselves once a -m or an accent per part is given.
+function colourEditOpen() {
+  return S.colourEdit[S.target] ?? ((vals().map || []).length > 0 || Object.keys(S.parts[S.target] || {}).length > 0);
+}
+function toggleColourEdit(open = !colourEditOpen()) {
+  S.colourEdit[S.target] = open;
+  $("colourfold")?.classList.toggle("hidden", !open);
+  renderSummary();
+}
+// What the analysis found, in one line: the parts, how many colours and how many go to
+// the accent; when nothing uses the accent, said, with what would change that.
+function renderSummary() {
+  const box = $("coloursummary");
+  if (!box) return;
+  const r = colourResult(), t = cur(), open = colourEditOpen();
+  const edit = h("a", { href: "#", class: "edit", onclick: (e) => { e.preventDefault(); toggleColourEdit(); } }, open ? "Hide" : "Edit");
+  if (S.colourLoading === analysisKey()) return box.replaceChildren(h("span", { class: "hint", style: { margin: 0 } }, "Analysing the source…"), edit);
+  if (!r) return box.replaceChildren(h("span", { class: "hint", style: { margin: 0 } }, sourceChosen() ? "" : "The colours of the source show once it is chosen."), edit);
+  if (r.error) return box.replaceChildren(h("span", { class: "err", style: { margin: 0 } }, "⚠ ", r.error), edit);
+  const p = pal(uiFlavor()), rows = mapRows();
+  const remap = r.items.filter((it) => it.remap);
+  const colours = remap.flatMap((it) => withAdded(it));
+  const toAccent = colours.filter((c) => (rows.get(c.name.toLowerCase()) || rows.get(c.source.toLowerCase()) || c.target) === "accent");
+  const parts = partGroups(r.items).map(([part]) => part).filter(Boolean);
+  const bits = [];
+  if (parts.length > 1) bits.push(`${parts.length} parts: ${parts.join(", ")}`);
+  const found = colours.filter((c) => !c.added).length, added = colours.length - found;
+  if (colours.length) bits.push(`${found} colour${found > 1 ? "s" : ""} found${added ? `, ${added} added by -m` : ""}, ${toAccent.length} to the accent`);
+  else {
+    const m = [...new Set(r.items.map((it) => it.method).filter((x) => RECOLOURING.includes(x)))];
+    if (m.length) bits.push(`${(vals().method ?? opt("method")?.default) === "auto" ? `auto chose ${m.join(" and ")}` : m.join(" and ")}: every colour moves towards the palette`);
+  }
+  // one item without colours of its own (Limine's menu): what the analysis says of it
+  if (!bits.length && r.items.length === 1 && r.items[0].note) bits.push(r.items[0].note);
+  const used = !t.default_accent.length || !!t.accent_also || r.items.some(usesAccent);
+  const fixes = [];
+  if (!used) {
+    if (remap.some((it) => withAdded(it).length)) fixes.push(h("button", { class: "btn small fix", onclick: () => { toggleColourEdit(true); S.addMap && S.addMap("", "accent"); } }, "Map a colour to the accent…"));
+    if (opt("method")?.choices.includes("lut-accent") && r.items.some((it) => ["lut", "lutgen"].includes(it.method)))
+      fixes.push(h("button", { class: "btn small fix", onclick: () => setVal("method", "lut-accent", true) }, "Use lut-accent"));
+  }
+  box.replaceChildren(
+    h("span", { class: "sws" }, colours.slice(0, 8).map((c) => h("span", { class: "sw", title: c.name, style: { background: c.source } }))),
+    h("span", {}, bits.join(" · ") || "Nothing to list"),
+    ...[!used ? h("span", { class: "unused" }, "the accent is not used") : null, ...fixes, edit].filter(Boolean));
+}
+// An item's colours, with those -m adds as #rrggbb (core.mapping.apply_maps: a source
+// colour of its own, in the first group of each source, or the group named before it)
+function withAdded(it) {
+  if (!it.remap) return it.colours;
+  const have = new Set(it.colours.map((c) => c.source.toLowerCase()));
+  const first = (colourResult()?.items || []).find((x) => x.remap && x.source === it.source) === it;
+  const added = [];
+  for (const [k, target] of mapRows()) {
+    const [g, hx] = k.includes(".") ? k.split(/\.(?=#?[0-9a-f]{6}$)/) : [null, k];
+    const m = /^#?([0-9a-f]{6})$/.exec(hx || "");
+    if (!m || have.has("#" + m[1]) || (g ? g !== it.group : !first)) continue;
+    have.add("#" + m[1]);
+    added.push({ name: "#" + m[1], source: "#" + m[1], target, share: null, added: true });
+  }
+  return [...it.colours, ...added];
 }
 
 // ---------------------------------------------------------- colour list
@@ -949,18 +1023,21 @@ function renderColours() {
         it.background ? [" · background ", sw(it.background)] : null,
         !it.remap ? h("span", { class: "hint", style: { margin: 0 } }, ` — no remap${it.note ? `: ${it.note}` : ""}`)
           : it.note ? h("span", { class: "hint", style: { margin: 0 } }, ` — ${it.note}`) : null),
-      it.colours.length ? h("div", { class: "detected" }, it.colours.map((c) => {
+      withAdded(it).length ? h("div", { class: "detected" }, withAdded(it).map((c) => {
         const over = it.remap && (rows.get(c.name.toLowerCase()) || rows.get(c.source.toLowerCase()));
         return h("button", { class: "det" + (over ? " set" : ""), disabled: !it.remap,
           title: it.remap ? `${c.name}: ${c.source} → ${over || c.target}. Click to remap it.` : `${c.source} → ${c.target}`,
           onclick: () => S.addMap && S.addMap(c.name) },
           sw(c.source), h("span", { class: "mono" }, c.name), " → ", sw(over || c.target, it.part), over || c.target,
-          c.share != null ? h("span", { class: "hint", style: { margin: 0 } }, ` ${Math.round(c.share * 100)}%`) : null);
+          c.share != null ? h("span", { class: "hint", style: { margin: 0 } }, ` ${Math.round(c.share * 100)}%`) : null,
+          c.added ? h("span", { class: "badge", title: "added by -m: not found by the analysis" }, "added") : null);
       })) : null);
     body = partGroups(r.items).flatMap(([part, items]) => partBox(part, items, item, own));
     if (!r.facts.remappable) body.push(h("p", { class: "hint" }, "Nothing here can be remapped with -m."));
   }
   box.replaceChildren(...head, ...[body].flat().filter(Boolean));
+  renderSummary();
+  $("mapscope")?.classList.toggle("hidden", !r || !!r.error || (r.items || []).filter((it) => it.remap && !it.group).length < 2);
   const dl = $("detnames");
   if (dl) dl.replaceChildren(...knownNames().map((k) => h("option", { value: k })));
   document.querySelectorAll(".maprow input").forEach(checkName);
@@ -997,7 +1074,7 @@ function partBox(part, items, item, own) {
 function usesAccent(it) {
   if (!it.remap || !it.colours.length) return it.accent;
   const rows = mapRows();
-  return it.colours.some((c) => (rows.get(c.name.toLowerCase()) || rows.get(c.source.toLowerCase()) || c.target) === "accent");
+  return withAdded(it).some((c) => (rows.get(c.name.toLowerCase()) || rows.get(c.source.toLowerCase()) || c.target) === "accent");
 }
 function setPart(part, accent) {
   const own = (S.parts[S.target] ||= {});
@@ -1034,13 +1111,19 @@ function mapEditor() {
     }));
   };
   draw();
+  // -m NAME applies to every source (and part) that has a colour of that name: only
+  // Plymouth's groups take a prefix (ui.white); renderColours shows this when there are several
+  box.append(h("p", { class: "hint hidden", id: "mapscope" }, "A name applies to every image or part that has a colour of that name; ",
+    h("code", {}, "#rrggbb"), " too."));
   box.append(list, h("div", { class: "row" },
     h("button", { class: "btn small", onclick: () => { rows.push(["", ""]); draw(); list.querySelector(".maprow:last-child input")?.focus(); } }, "+ Add a remap"),
     h("span", { class: "hint", style: { margin: 0 } }, "Click a source colour above, or type its name (", h("code", {}, "white"), ", ", h("code", {}, "ui.white"), ") or a ", h("code", {}, "#rrggbb"), ".")));
-  S.addMap = (name) => {
-    let i = rows.findIndex((r) => r[0].toLowerCase() === name.toLowerCase());
-    if (i < 0) { rows.push([name, ""]); i = rows.length - 1; draw(); }
-    list.children[i]?.querySelector("select")?.focus();
+  // name: a source colour clicked (its target to choose next); target alone ("accent"):
+  // a row with that target, its name to type
+  S.addMap = (name, target = "") => {
+    let i = name ? rows.findIndex((r) => r[0].toLowerCase() === name.toLowerCase()) : -1;
+    if (i < 0) { rows.push([name, target]); i = rows.length - 1; draw(); }
+    list.children[i]?.querySelector(name ? "select" : "input")?.focus();
   };
   list.querySelectorAll("input").forEach(checkName);
   return box;

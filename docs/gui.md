@@ -145,8 +145,18 @@ megapixel picture, 0.6 s for a 4K one, *Analysing the image…* meanwhile. The p
 
 ### Parts and remapping a colour
 
-As soon as a source is chosen, the *Colours* card lists the **parts** of the
-result and their **source colours**, before any run. Each
+As soon as a source is chosen, the *Colours* card sums up the analysis in one
+line under the accent: the parts, how many source colours were found (and
+added by `-m`), how many go to the accent (*2 parts: vector, images · 13
+colours found, 2 to the accent*). When nothing uses the accent (keys with no
+colour mapped to it, `lut`), the line says so with what would change that:
+**Map a colour to the accent…** (a `-m` row aimed at the accent, its name to
+type) or **Use lut-accent**. **Edit** unfolds the details below, the parts and
+the `-m` editor; they are open by themselves once a `-m` or an accent per part
+is given.
+
+The details list the **parts** of the result and their **source colours**,
+before any run. Each
 [part](colours.md#parts-an-accent-each) (Limine's menu and wallpaper, each
 Plymouth image group and its progress bar…) says what changes it (flavour,
 accent, method, `-m`) and has its own accent choice: *as above* follows the
@@ -165,7 +175,10 @@ image is missing from it ([Separating colours](colours.md#separating-colours)).
 A colour the analysis missed can be picked in a preview: open one (click it
 under *Results*) and click a colour of the **original** image, on the left. It
 is added as a `#rrggbb` row, a source colour of its own once you choose its
-target. The preview's third panel, for pictures recoloured with `keys`, shows
+target, and the list shows it in each image, marked **added** (the analysis
+itself runs without `-m`). A name applies to every image or part that has a
+colour of that name (only Plymouth's groups take a prefix, `ui.white`): with
+several images the editor says so. The preview's third panel, for pictures recoloured with `keys`, shows
 the colour each pixel is attached to. A name the analysis did not
 find is underlined in red (a `#rrggbb` source colour is always accepted). When
 nothing can be remapped (`--method lut`, a LUT has no source colours), the
