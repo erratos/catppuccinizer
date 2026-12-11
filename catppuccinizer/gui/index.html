@@ -164,6 +164,22 @@ input[type=range] { accent-color: var(--accent); width: 100%; }
 .badge { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; padding: 1px 6px; border-radius: 4px;
          background: color-mix(in srgb, var(--peach) 22%, transparent); color: var(--peach); }
 .group { margin-top: 14px; border: 1px dashed var(--surface1); border-radius: 10px; padding: 10px 12px; }
+/* the method card: one button per method, each with a few words */
+.methods { display: grid; grid-template-columns: repeat(auto-fit, minmax(105px, 1fr)); gap: 6px; }
+.methods button { border: 1px solid var(--surface1); background: var(--base); border-radius: 9px; padding: 7px 10px; text-align: left; cursor: pointer; }
+.methods button b { display: block; font-size: 13px; }
+.methods button b .dflt { font-weight: 400; color: var(--overlay0); font-size: 11px; }
+.methods button > small { display: block; color: var(--overlay1); font-size: 11.5px; line-height: 1.3; }
+.methods button.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--base)); }
+.methods button.on b { color: var(--accent); }
+.methods.off { opacity: .5; }
+.mdesc { color: var(--subtext0); font-size: 13px; margin: 10px 0; }
+.mblock, .mgroup { margin-top: 10px; border: 1px solid var(--surface0); border-radius: 10px; padding: 8px 12px; }
+.mblock.used { border-color: color-mix(in srgb, var(--green) 60%, transparent); }
+.mblock > summary, .mgroup > summary { cursor: pointer; color: var(--subtext1); font-weight: 600; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.mblock > summary .why, .mgroup > summary .why { font-weight: 400; color: var(--overlay1); font-size: 12.5px; }
+.mblock[open] > summary, .mgroup[open] > summary { margin-bottom: 8px; }
+.tag.used { font-size: 11.5px; padding: 1px 8px; border-radius: 99px; font-weight: 600; background: color-mix(in srgb, var(--green) 20%, transparent); color: var(--green); }
 .group > summary { cursor: pointer; color: var(--subtext1); font-weight: 600; }
 .group[open] > summary { margin-bottom: 10px; }
 .num { display: flex; gap: 10px; align-items: center; }
@@ -643,7 +659,8 @@ function render() {
   const sources = t.options.filter((o) => o.role === "source");
   if (sources.length) cards.push(card(++n, "Source", sources.map(sourceField)));
   cards.push(card(++n, "Colours", coloursCard(t, sources.length > 0)));
-  const options = t.options.filter((o) => (o.role === "option" && !isSetting(o)) || (o.role === "common" && !COMMON_WIDGETS.has(o.dest)));
+  if (methodOptions().length) cards.push(card(++n, "Method", h("div", { id: "methodbody" }, methodCard())));
+  const options = t.options.filter((o) => ((o.role === "option" && !isSetting(o)) || (o.role === "common" && !COMMON_WIDGETS.has(o.dest))) && !isMethodOption(o));
   if (options.length) cards.push(card(++n, "Options", optionsCard(options)));
   // where, and how the results are named (--suffix)
   cards.push(card(++n, "Output", [pathField(opt("out"), { placeholder: tidy(t.out), accept: "dir" }),
@@ -839,7 +856,8 @@ async function analyseColours() {
   S.colourLoading = null;
   // the remap editor depends on the result (nothing remappable: hidden), the method
   // settings on what auto chose (greyed)
-  if (opt("map") && !!document.querySelector(".mapeditor") !== shown(opt("map"))) render(); else { renderColours(); refreshVisibility(); }
+  if (opt("map") && !!document.querySelector(".mapeditor") !== shown(opt("map"))) render();
+  else { renderColours(); renderMethod(); refreshVisibility(); }
   scheduleCommand();
 }
 function mapRows() {
@@ -1039,6 +1057,65 @@ function optionsCard(options) {
       h("summary", {}, title, h("span", { class: "why" })), h("div", { class: "opts" }, list.map(optionField)));
     out.push(d);
   }
+  return out;
+}
+
+// ------------------------------------------------------------------ method
+// --method and the settings of the methods (scope "method" and "method:<name>"): one
+// button per method, with a few words on it (choice_help); under them, what the chosen
+// one is for and its own settings, the others' left out. auto: its keys and lut settings
+// in two blocks, the one auto chose for the source open. A target without --method
+// (Plymouth: always keys) gets only the settings. Advanced ones (Option.level) are folded.
+const isMethodOption = (o) => o.scope === "method" || o.scope.startsWith("method:");
+const methodOptions = () => cur().options.filter(isMethodOption);
+const methodOf = (o) => o.scope.startsWith("method:") ? o.scope.slice(7) : null;   // keys, lut, lutgen
+function settingsBlock(list) {
+  // an option that waits for another choice of this card (an algorithm's own knobs, the
+  // other algorithm chosen) is left out, not greyed: changing that choice brings it
+  list = list.filter((o) => whenMet(Object.fromEntries(Object.entries(o.when || {}).filter(([k]) => k !== "method" && !k.startsWith("analysis.")))));
+  const tune = list.filter((o) => o.level !== "advanced"), adv = list.filter((o) => o.level === "advanced");
+  return [tune.length ? h("div", { class: "opts" }, tune.map(optionField)) : null,
+    adv.length ? h("details", { class: "mgroup", open: adv.some((o) => givenVal(o.dest)) },
+      h("summary", {}, "Advanced", h("span", { class: "why" }, ` — ${adv.map(nice).join(", ")}`)),
+      h("div", { class: "opts" }, adv.map(optionField))) : null];
+}
+// auto's blocks depend on the analysis: redrawn when it answers, alone (a field being
+// typed in elsewhere keeps its focus)
+function renderMethod() {
+  if ($("methodbody") && (vals().method ?? opt("method")?.default) === "auto") $("methodbody").replaceChildren(...methodCard().filter(Boolean));
+}
+function methodCard() {
+  const m = opt("method"), chosen = m ? (vals().method ?? m.default) : null;
+  const others = methodOptions().filter((o) => o !== m);
+  // what counts whatever the method (KDE splash: its animations are always keys)
+  const always = others.filter((o) => !o.when?.method);
+  const out = [];
+  if (m) {
+    const help = m.choice_help || {};
+    out.push(h("div", { class: "methods", "data-dest": "method" }, m.choices.map((c) => h("button", {
+      class: (c === chosen ? "on" : ""), title: c === m.default ? "default" : null,
+      onclick: () => setVal("method", c === m.default ? undefined : c, true) },
+      h("b", {}, c, c === m.default ? h("small", { class: "dflt" }, " default") : null), help[c] ? h("small", {}, help[c][0]) : null))),
+      ...(([q, panel]) => [h("p", { class: "mdesc" }, help[chosen]?.[1] || "", q), panel])(helpParts(m)));
+  }
+  const forChosen = others.filter((o) => o.when?.method?.includes(chosen));
+  if (chosen === "auto") {
+    // each method's settings in its block; what auto itself takes (--auto-fit) after them
+    const methods = analysis().methods;
+    for (const [k, label] of [["keys", "keys"], ["lut", "lut"]]) {
+      const list = forChosen.filter((o) => methodOf(o) === k);
+      if (!list.length) continue;
+      const used = methods ? methods.includes(k) || (k === "lut" && methods.includes("lut-accent")) : null;
+      const n = (colourResult()?.items || []).filter((it) => RECOLOURING.includes(it.method)).length;
+      const tag = used === null ? h("span", { class: "why" }, "the analysis of the source tells")
+        : used ? h("span", { class: "tag used" }, methods.length > 1 ? `auto chose ${k} for some images` : `auto chose ${k} for ${n > 1 ? `all ${n} images` : "this image"}`)
+        : h("span", { class: "why" }, `auto chose ${methods.join(" and ")} for ${n > 1 ? `all ${n} images` : "this image"}`);
+      out.push(h("details", { class: "mblock" + (used ? " used" : ""), open: used !== false },
+        h("summary", {}, `If auto picks ${label}`, tag), ...settingsBlock(list)));
+    }
+    out.push(...settingsBlock(forChosen.filter((o) => !["keys", "lut"].includes(methodOf(o)))));
+  } else if (m) out.push(...settingsBlock(forChosen));
+  if (always.length) out.push(m ? h("p", { class: "hint" }, "Used whatever the method:") : null, ...settingsBlock(always));
   return out;
 }
 

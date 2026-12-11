@@ -74,22 +74,30 @@ without your choices. `--port N` picks the port (`0`: any free one),
    gives it to each image's main colour); with
    `auto` it depends on each image, so the output notes it after the run
    (*the accent was ignored* next to *Done*).
-4. **Options**: every option of the target, with its help; **?** next to an
+4. **Method**: one button per method, with a few words on it (*flat art*,
+   *photos*, *photos + accent*…); under them, what the chosen one is for and
+   its own settings only (`--separation` for `keys`; `--keep-lum`,
+   `--smooth`, `--chroma`, `--dark-fade` for `lut` and `lut-accent`; the
+   `--lutgen-*` ones for `lutgen`, each algorithm's own knobs once it is
+   chosen). With `auto`, its `keys` and `lut` settings are in two blocks:
+   once the source is analysed, the one auto chose is open and marked
+   (*auto chose lut for this image*), the other folded with what auto chose.
+   The rarely changed ones (`--auto-fit`, the algorithms' knobs) are under
+   *Advanced*, open by itself when one is set. A setting of another method
+   is not in the page, and not in the command. Plymouth has no method to
+   choose: only `--separation`. For Limine, the card is greyed until a
+   wallpaper is chosen.
+5. **Options**: the other options of the target, with their help; **?** next to an
    option opens a longer explanation and, for the colour options, a comparison
-   picture (click it to enlarge). The flavours, the accents, the remapping and
-   the system steps have one too. An option that has no effect with the
-   current choices is greyed, and hovering it says why: `--keep-lum`,
-   `--smooth`, `--chroma` and `--dark-fade` need `auto` / `lut` (with `auto`,
-   an image it sends to `lut`: once the analysis has chosen `keys` for every
-   image, they are greyed with that reason), `--auto-fit`
-   `auto`, the `--lutgen-*` ones `lutgen` (and each
-   algorithm's own knobs that algorithm; the whole group stays folded until
-   then), `--separation` `auto` / `keys`, `--hald-level` / `--cube-size` their
-   format; for Limine, the recolouring options and `--style` need a wallpaper.
+   picture (click it to enlarge). The flavours, the accents, the method, the
+   remapping and the system steps have one too. An option that has no effect
+   with the current choices is greyed, and hovering it says why:
+   `--hald-level` / `--cube-size` need their format; for Limine, `--style`
+   needs a wallpaper.
    Preview, Build and the system steps are greyed the same way when their
    command would fail (several accents for Install, no animation for
    Preview animation…): the tooltip gives the command line's own message.
-5. **Live preview**: as soon as an image is chosen (`image`, Limine's
+6. **Live preview**: as soon as an image is chosen (`image`, Limine's
    wallpaper), the top of the right column shows it recoloured, updated as you
    change the flavour, the accent, the method, the sliders or `-m`. Drag across
    it to compare: the original on the left of the line, the result on its
@@ -100,7 +108,7 @@ without your choices. `--port N` picks the port (`0`: any free one),
    ([how it works](#live-preview)). It shows the picture being recoloured,
    not a whole theme: for Limine, the wallpaper without the menu (*Preview
    image* draws the menu); for themes and splash screens, the previews below.
-6. **Preview image** renders one before/after image (`--preview`), **Preview
+7. **Preview image** renders one before/after image (`--preview`), **Preview
    animation** the main animation of a Plymouth theme or splash screen
    (`--preview-animation`, played in the page), both for the first flavour and
    accent ([previews](colours.md#previews)); **Build** writes

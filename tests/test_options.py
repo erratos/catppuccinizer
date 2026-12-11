@@ -93,6 +93,18 @@ class Declarations(unittest.TestCase):
         with self.assertRaises(ValueError):
             options.Option("--x", help="x", level="hidden")
 
+    def test_choice_help(self):
+        """Each method has its few words and its sentence, kept for the choices a target
+        offers (the lut target: lut and lutgen only)."""
+        for name, t in TARGETS.items():
+            m = {o.dest: o for o in t.all_options()}.get("method")
+            if m:
+                with self.subTest(target=name):
+                    self.assertEqual(list(m.choice_help), m.choices)
+                    for short, sentence in m.choice_help.values():
+                        self.assertLessEqual(len(short), 20)
+                        self.assertTrue(sentence.endswith("."))
+
     def test_steps_have_their_option(self):
         for name, t in TARGETS.items():
             with self.subTest(target=name):

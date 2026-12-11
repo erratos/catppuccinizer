@@ -67,6 +67,9 @@ leaves your computer, nothing more to install.
 - **Colours**: click a flavour and an accent, and the page itself takes them.
   The colours found in the source are listed before any run: click one to send
   it elsewhere (`-m`), or pick one in a preview.
+- **Method**: one button per method (*flat art*, *photos*…), with only the
+  settings of the one chosen; with `auto`, those of the method it picked for
+  your image come first.
 - **Options**: every option of the target, each with a **?** that explains it
   and, for the colour options, a picture comparing their values. Those without
   effect with the current choices are greyed, with the reason.

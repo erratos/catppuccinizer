@@ -65,6 +65,9 @@ class Gui(unittest.TestCase):
         self.assertEqual(kinds["map"]["when"], {"analysis.remappable": [True]})
         self.assertEqual([kinds[d]["level"] for d in ("images", "keep_lum", "auto_fit")],
                          ["essential", "tune", "advanced"])     # where the page puts them
+        # the method card: a few words on each method's button, then what it is for
+        self.assertEqual(list(kinds["method"]["choice_help"]), kinds["method"]["choices"])
+        self.assertEqual(kinds["method"]["choice_help"]["keys"][0], "flat art")
         self.assertNotIn("colours", kinds)               # lists, does not run: not in the form
         self.assertTrue(image["has_colours"])
         self.assertIsNone(image["accent_also"])          # lut: the accents are dimmed

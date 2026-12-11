@@ -71,6 +71,21 @@ def method_options(methods=None, help=None, needs=None, keys_always=False):
 
 METHOD = Option("--method", label="Method", choices=["auto", "keys", *LUT_METHODS], default="auto", scope="method",
                 image="options-method.jpg",
+                choice_help={
+                    "auto": ("picks per image", "Picks keys for flat art (a few colours on a plain "
+                             "background, crisp edges) and lut for photos, image by image."),
+                    "keys": ("flat art", "Finds the few source colours of flat art (line art, logos, "
+                             "neon on a plain background) and replaces them exactly; -m and the "
+                             "accent work with it."),
+                    "lut": ("photos", "Pulls every colour towards the palette, for photos, paintings "
+                            "and gradients: each hue goes to its nearest accent, so the accent you "
+                            "choose has no effect."),
+                    "lut-accent": ("photos + accent", "The lut table, except that the image's main "
+                                   "colour (and the hues around it) goes to the accent: one result "
+                                   "per accent."),
+                    "lutgen": ("external tool", "A colour table made by the external lutgen tool, "
+                               "with its own interpolation algorithms: similar results, other "
+                               "trade-offs.")},
                 help="keys = flat art, lut = photos (no accent), lut-accent = photos whose main "
                      "colour takes the accent, lutgen = photos with a LUT made by lutgen "
                      "(default: auto: keys or lut)",

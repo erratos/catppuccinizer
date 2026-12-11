@@ -34,6 +34,9 @@ what a front-end needs to show it:
   first by the GUI; accept: what a path is ("image", "images" = image files or
   folders, "dir", "file");
 - range: (low, high), checked after parsing ("--keep-lum must be between 0 and 1");
+- choice_help: for a choice option, {choice: (short, sentence)}: a few words the
+  GUI writes on the choice's button ("flat art") and the sentence it shows once the
+  choice is made (what it is for);
 - level: how prominent the GUI makes it (LEVELS): "essential" always shown (the
   source, flavour, accent, method, the steps and the system settings), "tune"
   shown when it counts for the current choices (the settings of the method
@@ -74,7 +77,8 @@ class Option:
               nargs=None, metavar=None, const=None, switch=False, extend=False,
               required=None, kind=None, range=None, accept=None, source=None, group=None,
               explain=None, image=None, scope="target", stage="build", sudo=None,
-              when=None, needs=None, unless=None, empty=None, gui=True, action=None, level=None):
+              when=None, needs=None, unless=None, empty=None, gui=True, action=None, level=None,
+              choice_help=None):
         if not flags:
             raise ValueError("an option needs at least one flag or a name")
         self.flags = tuple(flags)
@@ -101,6 +105,7 @@ class Option:
         if level is not None and level not in LEVELS:
             raise ValueError(f"{self.dest}: level {level!r}, expected one of {', '.join(LEVELS)}")
         self.level = level or self._level()
+        self.choice_help = {c: list(choice_help[c]) for c in (choices or []) if c in (choice_help or {})} or None
 
     def __repr__(self):
         return f"Option({', '.join(map(repr, self.flags))})"
@@ -180,7 +185,7 @@ class Option:
             "image": self.image, "range": list(self.range) if self.range else None,
             "group": self.group, "when": self.when, "needs": self.needs, "unless": self.unless,
             "empty": self.empty,
-            "scope": self.scope, "stage": self.stage, "level": self.level,
+            "scope": self.scope, "stage": self.stage, "level": self.level, "choice_help": self.choice_help,
             "sudo": self.sudo, "accept": self.accept,
             "role": ("source" if self.source else "step" if is_step(self)
                      else "preview" if self.stage == "preview"
