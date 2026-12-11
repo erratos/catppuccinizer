@@ -13,7 +13,11 @@ catppuccinize-gui            # same thing, for a desktop launcher
 
 The page is served by catppuccinizer itself on `127.0.0.1` (nothing leaves your
 computer, no extra dependency). Stop it with Ctrl+C; it also stops by itself
-ten minutes after the page is closed. `--port N` picks the port,
+ten minutes after the page is closed. The page keeps your choices (target,
+colours, options, output folder) in the browser, which files them by address:
+the GUI therefore uses the same port each time, 7377. When that port is taken
+(a second GUI open), it takes a free one and says so; the page then starts
+without your choices. `--port N` picks the port (`0`: any free one),
 `--no-browser` only prints the address.
 
 ## Using it

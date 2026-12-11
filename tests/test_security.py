@@ -6,6 +6,7 @@ import http.client
 import io
 import json
 import os
+import re
 import stat
 import sys
 import tempfile
@@ -489,7 +490,11 @@ class GuiRequests(unittest.TestCase):
         finally:
             gui.os.geteuid = real
         self.assertIn("not with sudo", str(e.exception))
-        self.assertIn('ThreadingHTTPServer(("127.0.0.1", port)', Path(gui.__file__).read_text())
+        httpd, _ = gui.listen(gui.App(), 0)
+        httpd.server_close()
+        self.assertEqual(httpd.server_address[0], "127.0.0.1")
+        hosts = re.findall(r'ThreadingHTTPServer\(\("([^"]*)"', Path(gui.__file__).read_text())
+        self.assertEqual(set(hosts), {"127.0.0.1"})      # the free port too, when 7377 is taken
 
     # -------------------------------------------------------------- files
     def test_files_served(self):

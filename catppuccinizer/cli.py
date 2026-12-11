@@ -18,6 +18,12 @@ from .core.paths import give_back
 from .core.system import System
 from .core.target import discover
 
+# the GUI's port, the same at each start: the page keeps its settings in localStorage,
+# which the browser files by address, port included (outside the range Linux hands out
+# at random)
+GUI_PORT = 7377
+GUI_PORT_HELP = f"port (default: {GUI_PORT}, or a free one when it is taken; 0: a free one)"
+
 
 def build_parser(targets=None):
     """The parser of `catppuccinize`: one subcommand per target, built from its
@@ -38,7 +44,7 @@ def build_parser(targets=None):
         g = sub.add_parser("gui", help="open the graphical interface in your browser",
                            description="Choose a target, its source and options in a web page "
                                        "served on this computer only (127.0.0.1).")
-        g.add_argument("--port", type=int, default=0, help="port (default: a free one)")
+        g.add_argument("--port", type=int, help=GUI_PORT_HELP)
         g.add_argument("--no-browser", action="store_true", help="only print the address")
         g.set_defaults(target=None)
     return p

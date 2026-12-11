@@ -281,6 +281,46 @@ class Gui(unittest.TestCase):
             self.assertTrue(names[0].startswith("catppuccin-mocha-flat"), names)
             self.assertTrue(state["outputs"][0]["preview"])
 
+    def test_outputs_of_a_build_into_an_existing_folder(self):
+        """A second Build rewrites the files of a folder already there (Limine), which
+        leaves the folder's own time unchanged: the folder still counts as written."""
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d)
+            theme, other = out / "catppuccin-mocha-limine-mauve", out / "older"
+            for f in (theme, other):
+                f.mkdir()
+                (f / "limine-theme.conf").write_text("x")
+            past = time.time() - 600
+            for f in (theme, theme / "limine-theme.conf", other, other / "limine-theme.conf"):
+                os.utime(f, (past, past))
+            started = time.time() - 1
+            (theme / "limine-theme.conf").write_text("y")      # rewritten in place
+            os.utime(theme, (past, past))
+            self.assertEqual([o["name"] for o in gui.outputs(out, started)], [theme.name])
+
+
+class Port(unittest.TestCase):
+    """The same port at each start, so the page finds its saved settings again; a free
+    one when it is taken."""
+
+    def test_default_port_then_a_free_one(self):
+        import socket
+        with socket.socket() as taken:
+            taken.bind(("127.0.0.1", 0))
+            taken.listen()
+            port = taken.getsockname()[1]
+            with mock.patch.object(gui, "PORT", port):
+                httpd, note = gui.listen(App(), None)
+                httpd.server_close()
+                self.assertNotEqual(httpd.server_address[1], port)
+                self.assertIn(f"Port {port} is taken", note)
+            with self.assertRaises(SystemExit):        # asked for: no other port instead
+                gui.listen(App(), port)
+        with mock.patch.object(gui, "PORT", port):     # free again: that one, no note
+            httpd, note = gui.listen(App(), None)
+            httpd.server_close()
+            self.assertEqual((httpd.server_address[1], note), (port, None))
+
 
 class Runs(unittest.TestCase):
     """One run at a time, a bounded list of runs, the caches tidied."""

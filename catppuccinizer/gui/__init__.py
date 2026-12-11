@@ -40,6 +40,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 from PIL import Image
 
 from .. import __version__
+from ..cli import GUI_PORT as PORT, GUI_PORT_HELP
 from ..core.palette import ACCENTS, FLAVOR_TITLES, FLAVORS, PALETTES, TARGETS
 from ..core.archives import ArchiveError
 from ..core.online import NetworkError, prune_downloads, thumbnail as online_thumbnail
@@ -273,6 +274,29 @@ def version(path):
         return 0
 
 
+def written_since(path, since, scan=5000):
+    """Whether a run that started at `since` wrote `path`: a file by its time, a folder
+    by its own or that of a file inside. A build into a folder that is already there
+    rewrites the files in it, which leaves the folder's own time as it was. A folder
+    with more than `scan` entries and no new one among them counts as old."""
+    try:
+        if path.stat().st_mtime >= since - 2:
+            return True
+        if not path.is_dir() or path.is_symlink():
+            return False
+        for root, _dirs, files in os.walk(path):
+            for name in files:
+                scan -= 1
+                if scan < 0:
+                    return False
+                with contextlib.suppress(OSError):
+                    if os.lstat(os.path.join(root, name)).st_mtime >= since - 2:
+                        return True
+    except OSError:
+        pass
+    return False
+
+
 def outputs(out, since, limit=80):
     """Files and folders written into the output folder by a run."""
     found = []
@@ -282,10 +306,7 @@ def outputs(out, since, limit=80):
         for f in sorted(base.iterdir(), key=lambda f: f.name):
             if f.name == "previews" and base == out:
                 continue
-            try:
-                if f.stat().st_mtime < since - 2:
-                    continue
-            except OSError:
+            if not written_since(f, since):
                 continue
             thumb = f if f.suffix.lower() in IMAGE_EXTS else (representative(f) if f.is_dir() else None)
             found.append({"path": str(f), "name": f.name, "dir": f.is_dir(),
@@ -790,17 +811,34 @@ def tidy_cache():
     prune_downloads()
 
 
-def serve(port=0, browser=True):
+def listen(app, port):
+    """The server on `port`; None: on PORT, or a free port when PORT is taken (another
+    GUI open), said in the second value."""
+    try:
+        return ThreadingHTTPServer(("127.0.0.1", PORT if port is None else port),
+                                   make_handler(app)), None
+    except OSError as e:
+        if port is not None:
+            raise SystemExit(f"Cannot listen on port {port}: {e.strerror}")
+        httpd = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app))
+        return httpd, (f"Port {PORT} is taken (another catppuccinizer GUI open?): this one "
+                       f"uses {httpd.server_address[1]}, without the settings the page kept "
+                       f"on port {PORT}")
+
+
+def serve(port=None, browser=True):
     if os.geteuid() == 0:
         # as root it would serve root's files to the page: a step that needs root
         # asks for sudo itself
         raise SystemExit("Run the GUI as your user, not with sudo: the steps that need "
                          "root ask for the password themselves")
     app = App()
-    httpd = ThreadingHTTPServer(("127.0.0.1", port), make_handler(app))
+    httpd, note = listen(app, port)
     httpd.daemon_threads = True
     app.port = httpd.server_address[1]
     url = f"http://127.0.0.1:{app.port}/?t={app.token}"
+    if note:
+        print(note, flush=True)
     print(f"catppuccinizer GUI: {url}\n(Ctrl+C to stop; it also stops by itself "
           f"{IDLE_EXIT // 60} minutes after the page is closed)", flush=True)
 
@@ -829,7 +867,7 @@ def serve(port=0, browser=True):
 def main():
     """Entry point of the catppuccinize-gui script."""
     p = argparse.ArgumentParser(prog="catppuccinize-gui", description="catppuccinizer in your browser")
-    p.add_argument("--port", type=int, default=0, help="port (default: a free one)")
+    p.add_argument("--port", type=int, help=GUI_PORT_HELP)
     p.add_argument("--no-browser", action="store_true", help="only print the address")
     a = p.parse_args()
     sys.dont_write_bytecode = True
