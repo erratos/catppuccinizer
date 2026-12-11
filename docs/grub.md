@@ -3,11 +3,16 @@
 [← Back to the README](../README.md) · [Getting started](getting-started.md)
 
 > [!NOTE]
-> Tried on Debian 13 (UEFI, in a virtual machine): a theme built,
-> installed, applied and seen at boot, `--configure` (timeout, resolution),
-> then `--restore`, which gave `/etc/default/grub` back byte for byte. Not tried
-> yet on Arch (`grub-mkconfig`) or Fedora (`grub2-mkconfig`, `/boot/grub2`).
-> Look with `--preview` and `--dry-run` first.
+> Tried on Debian 13 (`update-grub`), Fedora 45 (`grub2-mkconfig`,
+> `/boot/grub2`) and Arch (`grub-mkconfig`), UEFI, in virtual machines: a theme
+> built, installed, applied and seen at boot, `--configure --gfxmode` seen too,
+> then `--restore`, which gave `/etc/default/grub` back byte for byte each
+> time. Look with `--preview` and `--dry-run` first.
+
+A theme only shows when GRUB draws in graphics: `GRUB_TERMINAL_OUTPUT` (or
+`GRUB_TERMINAL`) must include `gfxterm`, not only `console` or `serial`, as
+some installs and cloud images set it. `--configure` lists this among its
+tips.
 
 A GRUB theme is a folder with `theme.txt`, images (background, menu boxes,
 icons) and fonts. Any of them can be recoloured:
