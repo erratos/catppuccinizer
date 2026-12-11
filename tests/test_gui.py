@@ -319,6 +319,24 @@ class Places(unittest.TestCase):
             self.assertEqual(labels["Downloads"], str(home / "Downloads"))
 
 
+class SudoSession(unittest.TestCase):
+    """A run stays in the server's session, in a process group of its own: sudo keeps the
+    password for one parent and one session (asked once for the dry run and the step),
+    and Stop ends the whole run."""
+
+    def test_runs_share_the_session(self):
+        probe = "import os; print(os.getsid(0), os.getpgid(0), os.getpid())"
+        with mock.patch.object(gui, "BOOT", probe), tempfile.TemporaryDirectory() as d:
+            job = gui.Job([], d, False)
+            for _ in range(100):
+                if job.outputs is not None:
+                    break
+                time.sleep(0.05)
+        sid, pgid, pid = map(int, job.lines[-1].split())
+        self.assertEqual(sid, os.getsid(0))
+        self.assertEqual(pgid, pid)
+
+
 class Port(unittest.TestCase):
     """The same port at each start, so the page finds its saved settings again; a free
     one when it is taken."""

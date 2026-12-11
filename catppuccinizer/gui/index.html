@@ -217,7 +217,7 @@ input[type=range] { accent-color: var(--accent); width: 100%; }
 .status { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--subtext0); margin: 12px 0 6px; }
 .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--overlay0); }
 .dot.run { background: var(--yellow); animation: pulse 1s infinite; }
-.dot.ok { background: var(--green); } .dot.fail { background: var(--red); }
+.dot.ok { background: var(--green); } .dot.fail { background: var(--red); } .dot.wait { background: var(--yellow); }
 @keyframes pulse { 50% { opacity: .35; } }
 .progress { height: 4px; background: var(--surface0); border-radius: 2px; overflow: hidden; }
 .progress i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .3s; }
@@ -413,6 +413,16 @@ dialog::backdrop { background: rgba(0,0,0,.55); backdrop-filter: blur(2px); }
     <div class="body single"><div class="files" id="othlist" style="min-height:0"></div></div>
     <footer><span class="hint" id="othhint" style="margin:0"></span><span class="sp"></span>
       <button class="btn" id="othclose">Close</button></footer>
+  </div>
+</dialog>
+
+<dialog id="confirm">
+  <div class="dlg">
+    <header><h3 id="cftitle"></h3></header>
+    <p class="hint" style="margin:0 16px 10px">The dry run just made lists each file it would copy, change or remove and each command it would run. Nothing has been changed yet.</p>
+    <div class="body single"><div class="log" id="cflist" style="height:auto;max-height:50vh;border-radius:0;margin:0;overflow-wrap:anywhere"></div></div>
+    <footer><span class="sp"></span>
+      <button class="btn" id="cfcancel">Cancel</button><button class="btn primary" id="cfok"></button></footer>
   </div>
 </dialog>
 
@@ -1352,15 +1362,24 @@ function renderNames() {
 }
 
 // --------------------------------------------------------------------- run
-async function run(step) {
+// The steps that change the system run in two goes: first with --dry-run (what they would
+// copy, write or run), shown in a window; then, once confirmed there, for real. Test only
+// shows a theme, and a step with "Dry run" ticked changes nothing: they run at once.
+const CONFIRMED = new Set(["install", "apply", "restore", "configure"]);
+async function run(step, confirmed = false) {
   if (S.job && !S.job.done) return toast("A run is in progress");
   const err = S.btnErr[step || "build"];
   if (err) return toast(err);
-  const r = await api("/api/run", action(step));
-  if (r.error) { toast(r.error); return; }
-  S.job = { id: r.job, done: false, out: r.out, step }; S.since = 0; S.accentIgnored = false;
+  const check = CONFIRMED.has(step) && !S.dry[S.target] && !confirmed;
+  const act = action(step);
+  if (check) act.values.dry_run = true;
+  const r = await api("/api/run", act);
+  if (r.error) { toast(r.error); if (confirmed) setStatus("fail", `${label(opt(step))}: ${r.error}`); return; }
+  S.job = { id: r.job, done: false, out: r.out, step, check, lines: [] }; S.since = 0; S.accentIgnored = false;
   $("log").replaceChildren(); $("results").replaceChildren();
-  $("prog").style.width = ""; $("prog").classList.add("indet"); setStatus("run", isPreview(step) ? `${label(opt(step))}…` : step ? `${label(opt(step))}${S.dry[S.target] ? " (dry run)" : ""}…` : "Building…");
+  $("prog").style.width = ""; $("prog").classList.add("indet");
+  setStatus("run", isPreview(step) ? `${label(opt(step))}…` : check ? `${label(opt(step))}: checking what it would change (dry run)…`
+    : step ? `${label(opt(step))}${S.dry[S.target] ? " (dry run)" : ""}…` : "Building…");
   $("stopbtn").classList.remove("hidden"); $("openout").classList.add("hidden");
   updateCommand(); poll();
 }
@@ -1372,6 +1391,7 @@ async function poll() {
   S.since = r.next;
   const log = $("log"), atEnd = log.scrollTop + log.clientHeight >= log.scrollHeight - 30;
   for (const line of r.lines) log.append(logLine(line));
+  S.job.lines.push(...r.lines);
   if (atEnd) log.scrollTop = log.scrollHeight;
   if (!r.done) { setTimeout(poll, 350); return; }
   S.job.done = true;
@@ -1388,6 +1408,25 @@ async function poll() {
   $("openout").classList.toggle("hidden", !r.outputs.length);
   renderResults(r.outputs || []);
   updateCommand();
+  if (S.job.check && r.code === 0) confirmStep(S.job.step, S.job.lines);
+}
+// What the dry run of a step said it would do (from its "install (dry run: …)" line on),
+// then: do it, or not.
+function confirmStep(step, lines) {
+  const name = label(opt(step)), start = lines.findIndex((l) => /^\w+ \(dry run: nothing is changed\)$/.test(l));
+  const what = (start < 0 ? lines.slice(1) : lines.slice(start)).filter((l) => l.trim());
+  setStatus("wait", `${name}: waiting for your confirmation`);
+  $("cftitle").textContent = `${name}: what will change`;
+  $("cflist").replaceChildren(...what.map((l) => h("div", { class: /^\w+ \(dry run/.test(l) ? "c" : /\bwould\b/.test(l) ? "o" : "" },
+    l.replace(/ \(dry run: nothing is changed\)$/, "").replace(/^(\s*)would /, "$1"))));
+  $("cfok").textContent = name;
+  $("cfok").onclick = () => { $("confirm").close("ok"); setStatus("", `${name}: starting…`); run(step, true); };
+  $("confirm").onclose = () => {
+    if ($("confirm").returnValue !== "ok") setStatus("", `${name} cancelled: nothing was changed (the output shows what it would have done)`);
+    $("confirm").returnValue = "";
+  };
+  $("confirm").showModal();
+  $("cfcancel").focus();
 }
 function logLine(line) {
   let cls = "";
@@ -1639,6 +1678,7 @@ function openOthers(o, add) {
   $("others").showModal();
 }
 $("othclose").onclick = () => $("others").close();
+$("cfcancel").onclick = () => $("confirm").close();
 $("lbclose").onclick = () => $("lightbox").close();
 $("lightbox").addEventListener("click", (e) => { if (e.target === $("lightbox")) $("lightbox").close(); });
 

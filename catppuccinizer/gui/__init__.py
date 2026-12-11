@@ -204,6 +204,15 @@ def askpass():
 
 
 # ---------------------------------------------------------------------- jobs
+# How the server starts what may run with sudo (sudo -A asks with SUDO_ASKPASS, terminal or
+# not). Without a terminal, sudo keeps the password for timestamp_timeout (5 minutes by
+# default) for one parent process in one session (sudoers: timestamp_type), so: the same
+# parent (this server) and the same session (no start_new_session, which asked at every
+# run). Another program of the session, with another parent, is still asked. Started from
+# a terminal, sudo keeps it for that terminal, as it does for a sudo typed there.
+SUDO_SESSION = {"process_group": 0}
+
+
 class Job:
     def __init__(self, argv, out, sudo):
         self.id = uuid.uuid4().hex[:12]
@@ -218,10 +227,12 @@ class Job:
             cmd = ["sudo", "-A", "--", *cmd]
         self.lines.append("$ " + command_line(argv, sudo))
         try:
-            # own session: no controlling terminal, so sudo asks with SUDO_ASKPASS
+            # own process group (Stop ends the whole run), in the server's session: sudo
+            # remembers the password for a while per parent process and session, so the
+            # dry run before a system step and the step itself ask for it once (SUDO_SESSION)
             self.proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                          stdin=subprocess.DEVNULL, env=env, text=True, bufsize=1,
-                                         errors="replace", start_new_session=True)
+                                         errors="replace", **SUDO_SESSION)
         except OSError as e:
             self.proc, self.code = None, 127
             self.lines.append(str(e))
@@ -506,7 +517,7 @@ def listing_output(argv, sudo=False):
         cmd, env["SUDO_ASKPASS"] = ["sudo", "-A", "--", *cmd], askpass()
     try:
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=600,
-                           stdin=subprocess.DEVNULL, env=env, start_new_session=True)
+                           stdin=subprocess.DEVNULL, env=env, **SUDO_SESSION)
     except subprocess.TimeoutExpired:
         return None, "the analysis took more than 10 minutes"
     if r.returncode:

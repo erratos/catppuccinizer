@@ -179,12 +179,21 @@ Each button builds, then runs its step; *Restore* only undoes. Their settings
 that takes a value has its field next to its button (Plymouth's **Test**: how
 many seconds, 10 by default).
 
-- **Dry run**: the step only lists the files it would copy, change or remove
-  and the commands it would run; nothing is changed. A step marked **sudo**
-  still asks for the password: it may have to read the system (the ESP).
+- **Confirmation**: *Install*, *Apply*, *Restore* and *Configure* first run
+  with `--dry-run`, then show in a window what they would copy, change or
+  remove and the commands they would run; the step runs only once confirmed
+  there (*Cancel* changes nothing). *Test* and the previews run at once.
+- **Dry run**: ticked, the step only lists the files it would copy, change or
+  remove and the commands it would run; nothing is changed, and nothing is
+  asked. A step marked **sudo** still asks for the password: it may have to
+  read the system (the ESP).
 - A button marked **sudo** runs the command with sudo: the password is asked by
   a graphical prompt (`ksshaskpass`, `ssh-askpass`…, through `SUDO_ASKPASS`).
   Without one, copy its command (hover the button) and run it in a terminal.
+  sudo keeps the password for a few minutes for the runs the GUI starts (5 by
+  default, sudoers' `timestamp_timeout`): the dry run before a step and the
+  step itself ask for it once. Another program is still asked; started from
+  a terminal, that terminal is not (as after a `sudo` typed there).
 - **with sudo**, next to *Build*: runs *Preview* and *Build*, and the analysis
   of the source colours, with sudo, to read files only root can read (Limine's
   wallpaper on an ESP only root can read). What they write is handed back to
