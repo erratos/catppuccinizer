@@ -48,6 +48,9 @@ WORKER_PER_PIXEL = 40        # bytes per pixel of the largest image
 MEMORY_SHARE = 0.8           # of the memory available that the workers may take
 UNKNOWN_PIXELS = 3840 * 2160  # an image whose size cannot be read without decoding it (SVG)
 KEYS_BLOCK = 1 << 16         # pixels the keys method works out at a time (recolor_image)
+# frames of an animation are recoloured in worker processes from this many pixels in all
+# (frames x pixels): starting the workers costs ~20 ms, a frame ~0.1 to 0.5 µs a pixel
+PARALLEL_PIXELS = 1 << 20
 
 
 def method_options(methods=None, help=None, needs=None, keys_always=False):
@@ -230,20 +233,23 @@ def _frame_job(frame):
     return fn(frame, *args)
 
 
-def map_frames(frames, fn, args, parallel=True, batch=None):
-    """fn(frame, *args) over an iterable of PIL frames, in order; in worker processes
-    when parallel (worth it for long animations), which get fn and args once (a LUT
-    cube is not sent with every frame). Frames are read a batch at a time, so long
-    animations never sit in memory."""
-    if not parallel:
-        for fr in frames:
-            yield fn(fr, *args)
-        return
+def map_frames(frames, fn, args, n=None, parallel=None, batch=None):
+    """fn(frame, *args) over an iterable of n PIL frames, in order; in worker processes
+    when parallel (None: when the n frames hold PARALLEL_PIXELS, 14 of 320x240, n
+    being unknown: not), which get fn and args once (a LUT cube is not sent with
+    every frame). Frames are read a batch at a time, so long animations never sit
+    in memory."""
     frames = iter(frames)
     first = next(frames, None)
     if first is None:
         return
     frames = itertools.chain([first], frames)
+    if parallel is None:
+        parallel = n is not None and n > 1 and n * first.width * first.height >= PARALLEL_PIXELS
+    if not parallel:
+        for fr in frames:
+            yield fn(fr, *args)
+        return
     n = workers(first.width * first.height)
     if n == 1:
         yield from map_frames(frames, fn, args, parallel=False)
@@ -260,9 +266,11 @@ def map_frames(frames, fn, args, parallel=True, batch=None):
             yield from pool.map(_frame_job, chunk)
 
 
-def recolor_frames(frames, src_bg, keys, targets, base, quantize=True, parallel=True, batch=None):
-    """recolor_image over an iterable of PIL frames (map_frames)."""
-    return map_frames(frames, recolor_image, (src_bg, keys, targets, base, quantize), parallel, batch)
+def recolor_frames(frames, src_bg, keys, targets, base, quantize=True, n=None, parallel=None,
+                   batch=None):
+    """recolor_image over an iterable of n PIL frames (map_frames)."""
+    return map_frames(frames, recolor_image, (src_bg, keys, targets, base, quantize), n, parallel,
+                      batch)
 
 
 def keys_plan(grp, flavor, accent):
@@ -565,7 +573,7 @@ def render_frames(path, method, grp, flavor, accent, a, quantize=False):
     """Every frame of an animation recoloured, in order (a generator, for
     core.formats.save_animation): the same method and colours for all of them."""
     fn, args = renderer(method, grp, flavor, accent, a, quantize)
-    return map_frames(anim_frames(path), fn, args, parallel=frame_count(path) > 48)
+    return map_frames(anim_frames(path), fn, args, frame_count(path))
 
 
 def colour_report(path, method, grp, note=None, part=None):

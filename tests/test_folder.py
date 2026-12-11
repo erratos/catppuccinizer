@@ -166,9 +166,32 @@ class Workers(unittest.TestCase):
                 np.array([[243, 139, 168], [137, 180, 250]]), np.array([30, 30, 46]))
         with mock.patch.object(recolor, "workers", return_value=1), \
                 mock.patch.object(recolor, "ProcessPoolExecutor", side_effect=AssertionError):
-            out = list(recolor.recolor_frames(iter(frames), *plan, quantize=False))
+            out = list(recolor.recolor_frames(iter(frames), *plan, quantize=False, parallel=True))
         self.assertEqual([im.getpixel((0, 0)) for im in out], [(30, 30, 46), (243, 139, 168), (137, 180, 250)])
         self.assertEqual(list(recolor.recolor_frames(iter([]), *plan)), [])
+
+    def test_frames_parallel_from_their_pixels(self):
+        """Worker processes once the frames hold PARALLEL_PIXELS in all, whatever
+        their number; never for an unknown count or a single frame."""
+        from unittest import mock
+        calls = []
+
+        def map_frames(n, size):
+            with mock.patch.object(recolor, "workers", return_value=4), \
+                    mock.patch.object(recolor, "ProcessPoolExecutor", side_effect=AssertionError("pool")):
+                try:
+                    list(recolor.map_frames(iter([Image.new("RGB", size)] * (n or 2)), lambda f: f, (),
+                                            n))
+                    calls.append(False)
+                except AssertionError:
+                    calls.append(True)
+
+        map_frames(4, (320, 240))       # 307 200 pixels
+        map_frames(16, (320, 240))      # 1.2 M
+        map_frames(2, (1920, 1080))
+        map_frames(1, (3840, 2160))
+        map_frames(None, (3840, 2160))
+        self.assertEqual(calls, [False, True, True, False, False])
 
 
 if __name__ == "__main__":

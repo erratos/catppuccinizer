@@ -83,7 +83,7 @@ tests/
 | `folder.Part(name, kind, files)` / `analyse(root, parts, a)` / `results(a, fold, parts)` / `colours(fold)` / `write(fold, flavor, accents, a, out_of, done)` / `preview_still` / `preview_moving` | a theme folder recoloured as a whole ([below](#theme-folders)) |
 | `mapping.text_colours(files, maps, strict, group)` / `text_lookup(colors, flavor, accent)` | the colours of text files mapped to roles, after `-m`; their `{#source: #new}` for a flavour and accent |
 | `formats.is_animated(f)` / `anim_info` / `anim_frames` / `anim_sample` / `save_animation(...)` | animated GIF and WebP, streamed frame by frame; `anim_sample`: 24 evenly spaced frames (RGBA images) for the detection |
-| `recolor.map_frames(frames, fn, args)` / `recolor_frames(frames, ...)` | `fn(frame, *args)` over a stream of frames, in parallel (the workers get `fn` and `args` once: a LUT cube is not sent with each frame); the keys method over them |
+| `recolor.map_frames(frames, fn, args, n)` / `recolor_frames(frames, ..., n=n)` | `fn(frame, *args)` over a stream of n frames, in parallel once they hold `PARALLEL_PIXELS` (1 M) in all, whatever the method (the workers get `fn` and `args` once: a LUT cube is not sent with each frame); the keys method over them |
 | `paths.cache_dir()` / `give_back(path)` | where to store things (the invoking user's home under sudo), sudo ownership |
 | `paths.state_file(target, system)` | where a step keeps what `restore` needs (the theme in use before…) |
 | `system.System` | `copy_tree`, `copy_file`, `write_text(…, backup=True)`, `remove`, `run`, `load_state` / `save_state`: every change a step makes, printed (only listed with `--dry-run`) |

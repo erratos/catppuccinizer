@@ -199,7 +199,7 @@ def write(fold, flavor, accents, a, out_of, done):
             if n > 100:
                 print(f"  recolouring {n} frames of {src.name}…", flush=True)
             frames = recolor.recolor_frames(anim_frames(src), *recolor.keys_plan(p.grp, flavor, acc),
-                                            quantize=out.suffix.lower() == ".gif", parallel=n > 48)
+                                            quantize=out.suffix.lower() == ".gif", n=n)
             save_animation(frames, n, out, durations, loop, lossless=lossless_webp(src))
         else:
             jobs.append((src, out, p.method, p.grp, flavor, acc, a))
@@ -240,7 +240,7 @@ def preview_moving(fold, flavor, accents, dst):
     n, durations, _ = p.frames
     dst.parent.mkdir(parents=True, exist_ok=True)
     after = recolor.recolor_frames(anim_frames(src), *recolor.keys_plan(p.grp, flavor, p.accent(accents)),
-                                   quantize=False, parallel=n > 48)
+                                   quantize=False, n=n)
     pairs = ((recolor.on_black(b), recolor.on_black(r)) for b, r in zip(anim_frames(src), after))
     print(f"  recolouring {n} frames of {src.name}…", flush=True)
     recolor.preview_animation(pairs, n, dst, durations)
