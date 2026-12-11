@@ -683,10 +683,17 @@ for a new one at each step of a slider).
 
 Many images (a folder, a Plymouth theme, an animation) are rendered in worker
 processes: one per processor, but no more than 80 % of the available memory
-holds (`recolor.workers()`). A worker needs about 150 MB plus 110 bytes per
-pixel of the largest image (peak memory measured with `keys`, the largest:
-~300 MB at 1920×1080, ~1 GB at 3840×2160, ~3.6 GB at 7680×4320), so a folder
-of 4K wallpapers runs with fewer workers rather than exhausting the memory.
+holds (`recolor.workers()`). A worker needs about 150 MB plus 40 bytes per
+pixel of the largest image (peak memory measured with `lut`, the largest:
+~270 MB at 2560×1440, ~370 MB at 3840×2160, ~1.2 GB at 7680×4320), so a folder
+of large wallpapers runs with fewer workers rather than exhausting the memory.
+`keys` works the image out `KEYS_BLOCK` pixels (65 536, whole rows) at a time:
+choosing a pixel's source colour takes an `(n, K, 3)` array, which for the
+whole image grew with its size and its number of colours K (225 bytes per
+pixel with 7 colours, ~450 with 16); by blocks, a worker needs about 45 MB
+plus 19 bytes per pixel whatever K, with the same pixels and the same time
+(smaller blocks are even a little faster: they stay in the processor's
+cache).
 
 Measured with `python3 -m cProfile -s cumtime` (one machine, 32 threads, for
 orders of magnitude):
@@ -702,7 +709,7 @@ orders of magnitude):
 The three slowest points, in order:
 
 1. **`keys` recolouring** (`recolor_image`): per pixel, the best source colour
-   is found over an `(N, K, 3)` array, then opaque results are quantized to 256
+   is found over an `(n, K, 3)` array (by blocks), then opaque results are quantized to 256
    colours (MEDIANCUT, ~20 % of the time). It dominates Plymouth themes
    (hundreds of frames) and animated splash screens.
 2. **`clut.apply_cube`**: trilinear interpolation in numpy, ~0.2 s per

@@ -23,7 +23,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 from . import lutgen, mapping
 from .clut import apply_cube as apply_lut
-from .detect import DEFAULT_SEPARATION, detect_group, detect_params, load_rgba, open_image
+from .detect import DEFAULT_SEPARATION, detect_group, detect_params, load_rgba, load_u8, open_image
 from .formats import anim_frames, anim_sample, frame_count, is_animated, save_animation
 from .mapping import NO_ACCENT, apply_maps, print_colours, uses_accent
 from .options import Option
@@ -40,12 +40,14 @@ LUT_METHODS = ("lut", "lut-accent", "lutgen")   # whole-image colour tables: no 
 NO_ACCENT_METHODS = ("lut", "lutgen")             # ... and these do not use the accent either
 ACCENT_SPREAD = 30           # lut-accent: degrees around the dominant hue that take the accent
 OPTIMIZE_MAX_PIXELS = 2_000_000   # larger PNGs are saved without optimize (much faster)
-# the memory of a worker process, measured (peak RSS of render + save, keys being the
-# largest): ~300 MB at 1920x1080, ~1 GB at 3840x2160, ~3.6 GB at 7680x4320
+# the memory of a worker process, measured (peak RSS of render + save): lut ~270 MB
+# at 2560x1440, ~370 MB at 3840x2160, ~1.2 GB at 7680x4320; keys, worked out by
+# blocks (KEYS_BLOCK), ~45 MB + 19 bytes per pixel whatever its number of colours
 WORKER_BASE = 150 << 20      # bytes, whatever the image
-WORKER_PER_PIXEL = 110       # bytes per pixel of the largest image
+WORKER_PER_PIXEL = 40        # bytes per pixel of the largest image
 MEMORY_SHARE = 0.8           # of the memory available that the workers may take
 UNKNOWN_PIXELS = 3840 * 2160  # an image whose size cannot be read without decoding it (SVG)
+KEYS_BLOCK = 1 << 16         # pixels the keys method works out at a time (recolor_image)
 
 
 def method_options(methods=None, help=None, needs=None, keys_always=False):
@@ -176,29 +178,40 @@ def check_method_arguments(a):
 def recolor_image(path, src_bg, keys, targets, base, quantize=True):
     """Each pixel ~ bg + t * (key - bg): find the key and intensity t that explain
     it best, then rebuild it as base + t * (target - base). Alpha is kept.
-    path may be a PIL image; quantize=False keeps opaque results in RGB."""
-    px, alpha = load_rgba(path)
-    flat = px.reshape(-1, 3) - src_bg
+    path may be a PIL image; quantize=False keeps opaque results in RGB.
+    Worked out KEYS_BLOCK pixels at a time (whole rows): choosing the key takes
+    an (N, K, 3) array, which for the whole image grew with its size and its
+    number of colours."""
+    px, alpha = load_u8(path)
+    h, w = px.shape[:2]
     k = keys - src_bg
-    t = np.clip((flat @ k.T) / np.maximum((k ** 2).sum(1), 1e-6), 0, 1)       # (N, K)
-    if len(keys) == 1 and alpha is None:
-        # single colour: indexed PNG whose palette is the exact base -> target ramp
-        idx = np.round(t[:, 0] * 255).astype(np.uint8).reshape(px.shape[:2])
+    norm = np.maximum((k ** 2).sum(1), 1e-6)
+    # single colour: indexed PNG whose palette is the exact base -> target ramp
+    single = len(keys) == 1 and alpha is None
+    out = np.empty((h, w) if single else (h, w, 3), np.uint8)
+    rows = max(1, KEYS_BLOCK // max(w, 1))
+    for y in range(0, h, rows):
+        flat = px[y:y + rows].reshape(-1, 3).astype(np.float32) - src_bg
+        t = np.clip((flat @ k.T) / norm, 0, 1)                                   # (n, K)
+        if single:
+            out[y:y + rows] = np.round(t[:, 0] * 255).astype(np.uint8).reshape(-1, w)
+            continue
+        if len(keys) == 1:
+            best = np.zeros(len(flat), int)
+        else:
+            best = (((flat[:, None, :] - t[..., None] * k[None]) ** 2).sum(-1)).argmin(1)
+        tb = t[np.arange(len(flat)), best][:, None]
+        block = np.clip(base + tb * (targets[best] - base) + 0.5, 0, 255)
+        out[y:y + rows] = block.astype(np.uint8).reshape(-1, w, 3)
+    if single:
         ramp = np.arange(256, dtype=np.float32)[:, None] / 255
         pal = np.clip(base + ramp * (targets[0] - base) + 0.5, 0, 255).astype(np.uint8)
-        im = Image.fromarray(idx, "P")
+        im = Image.fromarray(out, "P")
         im.putpalette(pal.flatten().tolist())
         return im
-    if len(keys) == 1:
-        best = np.zeros(len(flat), int)
-    else:
-        best = (((flat[:, None, :] - t[..., None] * k[None]) ** 2).sum(-1)).argmin(1)
-    tb = t[np.arange(len(flat)), best][:, None]
-    out = np.clip((base + tb * (targets[best] - base)).reshape(px.shape) + 0.5, 0, 255)
     if alpha is not None:
-        rgba = np.dstack([out, alpha]).astype(np.uint8)
-        return Image.fromarray(rgba, "RGBA")
-    im = Image.fromarray(out.astype(np.uint8), "RGB")
+        return Image.fromarray(np.dstack([out, alpha]), "RGBA")
+    im = Image.fromarray(out, "RGB")
     if not quantize:
         return im
     return im.quantize(256, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
