@@ -291,6 +291,15 @@ input[type=range] { accent-color: var(--accent); width: 100%; }
 .compare .tag.l { left: 6px; } .compare .tag.r { right: 6px; }
 .livebar { margin-top: 8px; gap: 8px; } .livebar select { max-width: 45%; }
 #livestatus.bad { color: var(--red); }
+/* the server is working on the preview (shown after 150 ms, so a quick render does not flicker) */
+.compare .working { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); display: none; align-items: center; gap: 8px;
+  padding: 5px 12px 5px 8px; border-radius: 999px; font-size: 12.5px; color: var(--text); pointer-events: none;
+  background: color-mix(in srgb, var(--crust) 85%, transparent); border: 1px solid var(--surface1); }
+.compare.busy .working { display: inline-flex; }
+.spinner { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--surface2); border-top-color: var(--accent);
+  animation: spin .8s linear infinite; flex: none; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation: pulse 1s infinite; } }
 .result .cap { padding: 6px 8px; font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .detected { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
@@ -394,6 +403,7 @@ dialog::backdrop { background: rgba(0,0,0,.55); backdrop-filter: blur(2px); }
         <img id="liveafter" alt="Recoloured">
         <i class="handle"></i><span class="tag l">before</span><span class="tag r">after</span>
         <input type="range" id="liveslider" min="0" max="100" value="50" step="0.5" aria-label="Before / after">
+        <span class="working" role="status" aria-live="polite"><i class="spinner"></i><span id="liveworking">Updating…</span></span>
       </div>
       <div class="row livebar"><select id="liveimg" class="hidden" title="The image shown"></select>
         <span class="hint" id="livestatus" style="margin:0"></span></div>
@@ -1665,22 +1675,32 @@ function scheduleLive() {
   $("livecard").classList.toggle("hidden", !on);
   if (on) liveTimer = setTimeout(loadLive, 120);
 }
+// Working: a spinner over the image after 150 ms, which says "Analysing" from 300 ms
+// (a new file, or a new --separation / --method: the full image is analysed first), and
+// stays up while the changes made meanwhile are sent.
+let liveTimers = [];
+function liveWorking(on) {
+  liveTimers.forEach(clearTimeout);
+  liveTimers = [];
+  if (!on) { $("compare").classList.remove("busy"); return; }
+  if (!$("compare").classList.contains("busy")) $("liveworking").textContent = "Updating…";
+  liveTimers.push(setTimeout(() => $("compare").classList.add("busy"), 150),
+                 setTimeout(() => { $("liveworking").textContent = "Analysing the image…"; liveStatus("Analysing the image…"); }, 300));
+}
 async function loadLive() {
   if (S.liveBusy) { S.livePending = true; return; }
   const body = { target: S.target, values: sendVals(), image: S.liveImage[S.target] || null };
   const key = JSON.stringify(body);
-  if (S.live && S.live.key === key) return;
+  if (S.live && S.live.key === key) { liveWorking(false); return; }
   S.liveBusy = true;
   $("compare").classList.add("stale");
-  // a new file, or a new --separation / --method: the full image is analysed first
-  const slow = setTimeout(() => liveStatus("Analysing the image…"), 300);
+  liveWorking(true);
   let r;
   try { r = await api("/api/live", body); } catch (e) { r = { error: String(e.message || e) }; }
-  clearTimeout(slow);
   S.liveBusy = false;
   S.live = { key, target: body.target, ...r };
   if (body.target === S.target) drawLive();
-  if (S.livePending) { S.livePending = false; loadLive(); }
+  if (S.livePending) { S.livePending = false; loadLive(); } else liveWorking(false);
 }
 function liveStatus(text, bad = false) { const el = $("livestatus"); el.textContent = text; el.classList.toggle("bad", bad); }
 function drawLive() {

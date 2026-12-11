@@ -737,7 +737,7 @@ flavour, accent, `-m`, `--auto-fit`, `--keep-lum`, `--smooth`, `--chroma` or
 |---|---|---|
 | 3840×2160 PNG photo, `auto` → `lut` | 0.64 s | 50 ms with a new cube (`build_lut` ~25 ms, `apply_cube` + PNG ~25 ms), 27 ms with a cached one |
 | 3440×1440 JPEG line art, `auto` → `keys` | 0.26 s | 2 ms; `lut-accent` 45 ms with a new accent (its cube) |
-| `--separation` moved | — | the analysis itself changes, done again on the full image: 0.22 to 0.53 s (4K), 0.27 s (3440×1440) |
+| `--separation` moved | — | the analysis itself changes, done again on the full image: 0.22 to 0.53 s (4K), 0.27 s (3440×1440); the page shows a spinner meanwhile |
 
 In the page, from a change to the new image: about 200 ms, 120 of them the
 debounce. The goal (under 200 ms on the server) is met for everything but

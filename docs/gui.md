@@ -176,8 +176,11 @@ renders the small copy again, in 2 to 60 ms (measured on 4K pictures); so
 does *Auto: keys tolerance*, which only decides again from what was found. An
 option that changes the analysis (*Colour separation*, the method) analyses
 the full image again the first time a value is used: about 0.3 s for a 5
-megapixel picture, 0.6 s for a 4K one, *Analysing the image…* meanwhile. The page waits
-120 ms after the last change before asking, and sends one request at a time.
+megapixel picture, 0.2 to 0.5 s for a 4K one. While the server works, the
+image is dimmed; from 150 ms a spinner shows over it, saying *Analysing the
+image…* from 300 ms, and it stays until the last change is shown. The page
+waits 120 ms after the last change before asking, and sends one request at
+a time.
 
 ### Parts and remapping a colour
 
