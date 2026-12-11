@@ -15,14 +15,8 @@ transparency are preserved, and any colour can be remapped by hand.
 | `catppuccinize plymouth` | boot splash themes: yours, or downloaded ones such as the 80 of [adi1090x](https://github.com/adi1090x/plymouth-themes) | [Plymouth](docs/plymouth.md) |
 | `catppuccinize limine` | the Limine boot menu, with its wallpaper | [Limine](docs/limine.md) |
 | `catppuccinize ksplash` | the KDE Plasma splash screen shown after login | [KDE splash](docs/ksplash.md) |
-| `catppuccinize grub` | GRUB themes (`theme.txt`, images, icons), **untested** | [GRUB](docs/grub.md) |
+| `catppuccinize grub` | GRUB themes (`theme.txt`, images, icons) | [GRUB](docs/grub.md) |
 | `catppuccinize lut` | a colour table (`.cube`, Hald CLUT) for ffmpeg, GIMP, OBS… | [LUT export](docs/lut.md) |
-
-> [!WARNING]
-> The GRUB target has not been tested on a real GRUB install yet: the themes it
-> writes and its `--install` / `--apply` / `--restore` steps are untested.
-> Check with `--preview` and `--dry-run` first, and keep a way to boot without
-> GRUB's theme (a live USB) at hand.
 
 ## Quick start
 

@@ -252,10 +252,21 @@ def run_jobs(jobs, what="images", parallel=None):
         for job in jobs:
             render_job(job)
         return
+    sent = {}
+    jobs = [(*job[:-1], sent.setdefault(id(job[-1]), portable(job[-1]))) for job in jobs]
     with Pool(n) as pool:
         for i, _ in enumerate(pool.imap_unordered(render_job, jobs, chunksize=8), 1):
             if i % 500 == 0 or i == len(jobs) and len(jobs) >= 100:
                 print(f"{i}/{len(jobs)} {what}", flush=True)
+
+
+def portable(a):
+    """The parsed arguments as a worker process gets them: without the target, which
+    rendering does not need and which may not travel to another process (a TOML
+    target's settings have types made at run time)."""
+    a = copy.copy(a)
+    vars(a).pop("target", None)
+    return a
 
 
 def pixels(src):

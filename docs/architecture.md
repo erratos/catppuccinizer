@@ -535,6 +535,9 @@ name = "timeout"                      # --timeout
 file = "/etc/default/grub"            # a KEY="value" file
 key = "GRUB_TIMEOUT"
 help = "seconds before the default entry boots (not set: 5)"
+after = "/etc/default/grub.d/*.cfg"   # (optional) files read after `file` that may set
+                                      # the key again: the value shown is theirs, and
+                                      # writing says it has no effect (also in `set`)
 min = -1                              # checked by min and max,
 max = 3600
 # choices = ["menu", "hidden"]        # or choices,

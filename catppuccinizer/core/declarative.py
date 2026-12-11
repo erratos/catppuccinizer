@@ -6,6 +6,8 @@ rules: docs/architecture.md, "Declarative targets (TOML)".
 Built-in files (catppuccinizer/targets/*.toml) may use sudo and system files; the
 user's (core.paths.config_dir()/targets/*.toml) run with the user's rights only.
 """
+import contextlib
+import glob
 import os
 import re
 import shutil
@@ -55,13 +57,14 @@ SCHEMA = {                 # key: (type, required)
     "install": {"to": (PATHS, True), "sudo": (BOOL, False), "help": (STR, False)},
     "apply": {"help": (STR, False), "explain": (STR, False), "set": (TABLES, False),
               "run": (COMMAND_LIST, False)},
-    "set": {"file": (STR, True), "key": (STR, True), "value": (STR, True)},
+    "set": {"file": (STR, True), "key": (STR, True), "value": (STR, True), "after": (STR, False)},
     "restore": {"help": (STR, False)},
     "configure": {"settings": (TABLES, True), "help": (STR, False), "explain": (STR, False),
                   "sudo": (BOOL, False), "run": (COMMAND_LIST, False), "tips": (STRS, False)},
     "settings": {"name": (STR, True), "file": (STR, True), "key": (STR, True), "help": (STR, True),
                  "label": (STR, False), "choices": (STRS, False), "min": (INT, False),
-                 "max": (INT, False), "pattern": (STR, False), "what": (STR, False)},
+                 "max": (INT, False), "pattern": (STR, False), "what": (STR, False),
+                 "after": (STR, False)},
 }
 
 
@@ -229,6 +232,7 @@ class TomlTarget(Target):
 
         self.install_to = self.sudo = None
         self.step_help, self.sets, self.commands = {}, [], []
+        self.after = {}                 # (file, key): files read after it (glob)
         if "install" in spec:
             ins = spec["install"]
             check_table(ins, "install", f"{where} [install]")
@@ -249,8 +253,9 @@ class TomlTarget(Target):
                 raise SystemExit(f"{w}: apply selects the installed result: it needs [install]")
             for k, st in enumerate(app.get("set", [])):
                 check_table(st, "set", f"{w} set #{k + 1}")
-                self.sets.append((system_path(st["file"], builtin, f"{w} set #{k + 1}"), st["key"],
-                                  fields_of(st["value"], f"{w} set #{k + 1}")))
+                f = system_path(st["file"], builtin, f"{w} set #{k + 1}")
+                self.sets.append((f, st["key"], fields_of(st["value"], f"{w} set #{k + 1}")))
+                self.read_after(st, f, f"{w} set #{k + 1}", builtin)
             for alts in map(alternatives, app.get("run", [])):
                 for cmd in alts:
                     if cmd[0] not in COMMANDS:
@@ -311,7 +316,9 @@ class TomlTarget(Target):
                 raise SystemExit(f"{w}: {e}") from None
             if not VARIABLE.fullmatch(st["key"]):
                 raise SystemExit(f"{w}: key must be a variable name (letters, digits, _)")
-            self.settings.append((o, system_path(st["file"], builtin, w), st["key"]))
+            f = system_path(st["file"], builtin, w)
+            self.settings.append((o, f, st["key"]))
+            self.read_after(st, f, w, builtin)
         self.step_help["configure"] = conf.get("help", "write the settings given")
         self.configure_explain = conf.get("explain")
 
@@ -353,9 +360,37 @@ class TomlTarget(Target):
                 *steps, *settings, *configure]
 
     # ------------------------------------------------------------ settings
+    def read_after(self, st, f, where, builtin):
+        """after = "<glob>": files read after f by the program that uses it, which may
+        set the variable again (/etc/default/grub.d/*.cfg on Debian and Ubuntu)."""
+        if "after" in st:
+            self.after[(f, st["key"])] = str(system_path(st["after"], builtin, where))
+
+    def overridden(self, f, key):
+        """(file, raw value) of the file read after f that sets key last, or None."""
+        pattern = self.after.get((f, key))
+        for g in sorted(glob.glob(pattern), reverse=True) if pattern else ():
+            with contextlib.suppress(OSError):
+                if (v := get_variable(Path(g).read_text(errors="replace"), key)) is not None:
+                    return g, v
+        return None
+
+    def note_overridden(self, f, key, what):
+        if over := self.overridden(f, key):
+            print(f"  note: {over[0]} sets {key} again after {f}: {what} has no effect "
+                  f"(change it in {over[0]}, or remove that line)")
+
     def settings_now(self, a=None):
-        return {o.dest: (unquote(v) if (v := get_variable(config_text(f), key)) is not None else None)
-                for o, f, key in self.settings}
+        """The values that count: from a file read after the setting's own file when
+        one sets it again, said so."""
+        out = {}
+        for o, f, key in self.settings:
+            if over := self.overridden(f, key):
+                out[o.dest] = f"{unquote(over[1])} (from {over[0]}, read after {f})"
+            else:
+                v = get_variable(config_text(f), key)
+                out[o.dest] = unquote(v) if v is not None else None
+        return out
 
     def configure(self, a, system):
         values = given(a, [o for o, _, _ in self.settings])
@@ -371,6 +406,8 @@ class TomlTarget(Target):
                 if v != "default" and UNSAFE_VALUE.search(v):
                     raise SystemExit(f"{o.flags[-1]}: the value {v!r} cannot be written safely "
                                      "(no \", $, `, \\ or line break)")
+            for o, key in mine:
+                self.note_overridden(f, key, f"the value written for {o.flags[-1]}")
             current = {f"{f}|{key}": get_variable(text, key) for _, key in mine}
             writes = remember(system, settings_state(self.name, system=bool(self.configure_sudo)),
                               {i: v if v == "default" else f'"{v}"' for i, v in ids.items()}, current)
@@ -518,6 +555,8 @@ class TomlTarget(Target):
         data = system.load_state(self.state())
         # "" is no installed name: current is kept unless it points to one of ours
         system.keep_previous(self.state(), current, self.ours(current, data.get("installed", [])) or "")
+        for f, key, _ in self.sets:
+            self.note_overridden(f, key, "the value --apply writes")
         self.write_sets(system, {f"{f}|{key}": (fill(value, name, installed), False)
                                  for f, key, value in self.sets})
         self.run_commands(system, name, installed)

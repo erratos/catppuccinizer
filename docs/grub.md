@@ -2,11 +2,12 @@
 
 [← Back to the README](../README.md) · [Getting started](getting-started.md)
 
-> [!WARNING]
-> This target has not been tested on a real GRUB install yet: the themes it
-> writes and its `--install` / `--apply` / `--restore` steps are untested.
-> Check with `--preview` and `--dry-run` first, and keep a way to boot without
-> GRUB's theme (a live USB) at hand.
+> [!NOTE]
+> Tried on Debian 13 (UEFI, in a virtual machine): a theme built,
+> installed, applied and seen at boot, `--configure` (timeout, resolution),
+> then `--restore`, which gave `/etc/default/grub` back byte for byte. Not tried
+> yet on Arch (`grub-mkconfig`) or Fedora (`grub2-mkconfig`, `/boot/grub2`).
+> Look with `--preview` and `--dry-run` first.
 
 A GRUB theme is a folder with `theme.txt`, images (background, menu boxes,
 icons) and fonts. Any of them can be recoloured:
@@ -108,6 +109,12 @@ sudo catppuccinize grub --configure --timeout default       # undo it
 | `--timeout-style` | `GRUB_TIMEOUT_STYLE` | `menu`, `countdown`, or `hidden` (Esc shows it) | menu |
 | `--gfxmode` | `GRUB_GFXMODE` | `WIDTHxHEIGHT[xDEPTH]` or `auto`, several separated by commas | auto |
 | `--gfxpayload` | `GRUB_GFXPAYLOAD_LINUX` | `keep`, `text` or `WIDTHxHEIGHT` | chosen by GRUB |
+
+Debian and Ubuntu also read `/etc/default/grub.d/*.cfg`, **after**
+`/etc/default/grub`: a variable set again there wins (cloud images of Debian
+set `GRUB_TIMEOUT=0` in `15_timeout.cfg`). `--configure` then shows that value
+and the file it comes from, and `--configure` / `--apply` say when what they
+write has no effect; change the value in that file, or remove its line.
 
 They are declared in `grub.toml` (`[configure]`), like the rest of the target:
 a TOML target of yours can declare its own ([format](architecture.md#format)).

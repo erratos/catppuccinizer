@@ -59,7 +59,9 @@ explain = """Here: GRUB_THEME in /etc/default/grub points to the installed theme
 backup of the file is made), then the menu is written again (update-grub on Debian and \
 Ubuntu, grub-mkconfig -o /boot/grub/grub.cfg, or grub2-mkconfig -o /boot/grub2/grub.cfg \
 on Fedora and openSUSE); seen at the next boot."""
-set = [{ file = "/etc/default/grub", key = "GRUB_THEME", value = "{installed}/theme.txt" }]
+# Debian and Ubuntu read /etc/default/grub.d/*.cfg after /etc/default/grub: a variable set
+# again there wins, which --configure shows and --apply / --configure say
+set = [{ file = "/etc/default/grub", key = "GRUB_THEME", value = "{installed}/theme.txt", after = "/etc/default/grub.d/*.cfg" }]
 run = [[
     ["update-grub"],                                        # Debian, Ubuntu
     ["grub-mkconfig", "-o", "/boot/grub/grub.cfg"],         # Arch, Gentoo…
@@ -90,6 +92,7 @@ tips = [
 name = "timeout"
 file = "/etc/default/grub"
 key = "GRUB_TIMEOUT"
+after = "/etc/default/grub.d/*.cfg"
 min = -1
 max = 3600
 help = "seconds before the default entry boots, 0 at once, -1 to wait (not set: 5)"
@@ -98,6 +101,7 @@ help = "seconds before the default entry boots, 0 at once, -1 to wait (not set: 
 name = "timeout-style"
 file = "/etc/default/grub"
 key = "GRUB_TIMEOUT_STYLE"
+after = "/etc/default/grub.d/*.cfg"
 choices = ["menu", "countdown", "hidden"]
 help = "during the timeout: the menu, a countdown, or nothing until Esc is pressed (not set: menu)"
 
@@ -106,6 +110,7 @@ name = "gfxmode"
 label = "Resolution"
 file = "/etc/default/grub"
 key = "GRUB_GFXMODE"
+after = "/etc/default/grub.d/*.cfg"
 pattern = '(auto|\d{3,5}x\d{3,5}(x\d{2})?)(,(auto|\d{3,5}x\d{3,5}(x\d{2})?))*'
 what = "WIDTHxHEIGHT[xDEPTH] or auto, several separated by commas"
 help = "resolution of the menu: the first of the list the screen supports (not set: auto)"
@@ -115,6 +120,7 @@ name = "gfxpayload"
 label = "Linux resolution"
 file = "/etc/default/grub"
 key = "GRUB_GFXPAYLOAD_LINUX"
+after = "/etc/default/grub.d/*.cfg"
 pattern = 'keep|text|\d{3,5}x\d{3,5}(x\d{2})?'
 what = "keep, text, or WIDTHxHEIGHT[xDEPTH]"
 help = "the resolution Linux starts with: keep (the menu's), text, or WxH (not set: chosen by GRUB)"

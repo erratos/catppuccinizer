@@ -277,6 +277,27 @@ class Settings(Home):
         self.assertEqual(conf.read_bytes().decode(), CONF)                # byte for byte
         self.assertFalse((self.tmp / "state/mygrub-settings.json").exists())
 
+    def test_set_again_in_a_later_file(self):
+        """after = "<glob>": a file read after the setting's own (Debian's
+        /etc/default/grub.d/*.cfg) that sets the variable again wins: the current value
+        is that one, and writing the setting says it has no effect."""
+        self.write(USER_TOML + SETTINGS_TOML.replace(
+            'key = "TIMEOUT"', 'key = "TIMEOUT"\nafter = "~/conf/default.d/*.cfg"'))
+        conf = self.home / "conf/default"
+        (self.home / "conf/default.d").mkdir(parents=True)
+        conf.write_bytes(CONF.encode())
+        self.assertRegex(cli("mygrub", "--configure"), r"--timeout +5\n")
+        (self.home / "conf/default.d/10_a.cfg").write_text("TIMEOUT=1\n")
+        (self.home / "conf/default.d/15_timeout.cfg").write_text("TIMEOUT=0\n")
+        later = self.home / "conf/default.d/15_timeout.cfg"
+        self.assertIn(f"--timeout              0 (from {later}, read after {conf})",
+                      cli("mygrub", "--configure"))
+        out = cli("mygrub", "--configure", "--timeout", "3", "--style", "hidden")
+        self.assertIn(f"note: {later} sets TIMEOUT again after {conf}: the value written for "
+                      "--timeout has no effect", out)
+        self.assertNotIn("STYLE again", out)
+        self.assertIn('TIMEOUT="3"', conf.read_text())                    # written all the same
+
     def test_grub(self):
         grub = discover()["grub"]
         self.assertEqual([o.dest for o in grub.all_options() if o.stage == "configure"],
@@ -360,6 +381,17 @@ class Grub(Home):
             self.assertEqual(str(e.exception), "update-grub / grub-mkconfig / grub2-mkconfig: not found: "
                                                "nothing was changed")
         self.assertFalse((self.tmp / "out").exists())             # not even built
+
+    def test_many_images(self):
+        """More than 8 images go to worker processes, which get the arguments without
+        the target: a TOML target's settings have types made at run time, which do not
+        travel to another process (a real theme, starfield, failed so)."""
+        make_grub(self.tmp / "nebula")
+        for k in range(10):
+            shutil.copy(self.tmp / "nebula/select_c.png", self.tmp / f"nebula/box_{k}.png")
+        cli("grub", self.tmp / "nebula", "-o", self.tmp / "out")
+        built = self.tmp / "out/catppuccin-mocha-nebula-mauve"
+        self.assertEqual(len(list(built.glob("box_*.png"))), 10)
 
     def test_single_result(self):
         make_grub(self.tmp / "nebula")
