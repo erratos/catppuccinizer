@@ -1,10 +1,11 @@
-# Desktop and lock screen wallpapers
+# Desktop, lock screen and login screen wallpapers
 
 [← Back to the README](../README.md) · [Getting started](getting-started.md)
 
 `wallpaper` recolours the wallpaper of the KDE Plasma desktop, and sets it;
-`lockscreen` does the same for the lock screen. Both work alike: what follows
-is said of `wallpaper`, the [lock screen](#lock-screen) section says what
+`lockscreen` does the same for the lock screen, `login` for the login screen
+(plasmalogin). They work alike: what follows is said of `wallpaper`, the
+[lock screen](#lock-screen) and [login screen](#login-screen) sections say what
 differs.
 
 ```bash
@@ -71,3 +72,29 @@ catppuccinize lockscreen --restore
   screen locks.
 - **Restore** writes back the values it found, and removes a key that was not
   set (`WallpaperPlugin` usually).
+
+## Login screen
+
+```bash
+sudo catppuccinize login --list                    # the login screen's wallpaper now
+sudo catppuccinize login -f mocha -a peach --apply
+sudo catppuccinize login ~/Pictures/wall.jpg --apply
+sudo catppuccinize login --restore
+```
+
+- Every step needs sudo, as System Settings asks for it; so does `current`:
+  the login screen's wallpaper is kept in `/var/lib/plasmalogin/wallpapers/`,
+  which only root can read. An image of yours needs no sudo to build or
+  preview.
+- `current` is `Image` in `/etc/plasmalogin.conf`
+  (`[Greeter][Wallpaper][org.kde.image][General]`), else the distribution's
+  default (`/usr/lib/plasmalogin/plasmalogin.conf.d/`); `WallpaperPluginId`
+  in `[Greeter]` must be `org.kde.image`.
+- **Install** copies the result to `/var/lib/plasmalogin/wallpapers/`: the
+  login screen runs as the `plasmalogin` user, who cannot read your home.
+- **Apply** writes `Image`, `PreviewImage` and `WallpaperPluginId` into
+  `/etc/plasmalogin.conf`, after a dated backup next to it; it is seen at the
+  next login screen. What the file had is remembered
+  (`/var/lib/catppuccinizer/login.json`).
+- **Restore** writes back the values found, removes the keys that were not
+  there, and removes the installed copies.

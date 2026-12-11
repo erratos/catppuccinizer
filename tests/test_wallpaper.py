@@ -204,5 +204,61 @@ class LockScreen(unittest.TestCase):
             self.cli("--names")
         self.assertIn("The lock screen shows the picture of the day", str(e.exception))
 
+class Login(unittest.TestCase):
+    """The login target on a plasmalogin.conf, its defaults and its wallpapers folder
+    in a temporary folder (the real ones need root)."""
+
+    def setUp(self):
+        from catppuccinizer.targets import login
+        self.tmp = tempfile.TemporaryDirectory()
+        self.d = Path(self.tmp.name)
+        self.addCleanup(self.tmp.cleanup)
+        self.conf, self.walls = self.d / "etc/plasmalogin.conf", self.d / "plasmalogin/wallpapers"
+        (self.d / "lib/conf.d").mkdir(parents=True)
+        (self.d / "lib/conf.d/10-distro.conf").write_text(
+            "[Greeter]\nWallpaperPluginId=org.kde.image\n\n"
+            "[Greeter][Wallpaper][org.kde.image][General]\nImage=file:///usr/share/default.jpg\n")
+        self.a = flat(self.d / "a.png", (230, 120, 200))
+        self.conf.parent.mkdir()
+        self.before = ("[Greeter]\nPreselectedUser=someone\n\n"
+                       f"[Greeter][Wallpaper][org.kde.image][General]\nImage=file://{self.a}\n")
+        self.conf.write_text(self.before)
+        for patch in (mock.patch.object(login, "CONF", self.conf),
+                      mock.patch.object(login, "DEFAULTS", [self.d / "lib/conf.d"]),
+                      mock.patch.object(type(login.TARGET), "install_dir", property(lambda t: self.walls)),
+                      mock.patch.dict(os.environ, {"CATPPUCCINIZER_STATE": str(self.d / "state")})):
+            patch.start()
+            self.addCleanup(patch.stop)
+        self.login = login
+
+    def cli(self, *args):
+        with contextlib.redirect_stdout(io.StringIO()):
+            main(["login", *map(str, args), "-o", str(self.d / "out")])
+
+    def test_apply_restore(self):
+        self.cli("-f", "mocha", "--apply")
+        installed = self.walls / "catppuccin-mocha-a-mauve.png"
+        self.assertTrue(installed.is_file())
+        text = self.conf.read_text()
+        self.assertIn(f"Image=file://{installed}\nPreviewImage=file://{installed}\n", text)
+        self.assertIn("PreselectedUser=someone\nWallpaperPluginId=org.kde.image\n", text)
+        self.assertEqual(len(list(self.conf.parent.glob("plasmalogin.conf.*.bak"))), 1)
+        self.cli("-f", "latte", "--apply")          # 'current' is still a.png
+        self.assertIn("catppuccin-latte-a-mauve.png", self.conf.read_text())
+        self.cli("--restore")
+        self.assertEqual(self.conf.read_text(), self.before)      # byte for byte
+        self.assertEqual(list(self.walls.iterdir()), [])          # the system's folder stays
+
+    def test_defaults_and_errors(self):
+        self.conf.write_text("[Greeter]\nPreselectedUser=someone\n")
+        self.assertEqual(self.login.TARGET.now()["image"], "file:///usr/share/default.jpg")
+        with self.assertRaises(SystemExit) as e:   # the default image does not exist here
+            self.cli("--names")
+        self.assertIn("is not a file here", str(e.exception))
+        self.conf.write_text("[Greeter]\nWallpaperPluginId=org.kde.potd\n")
+        with self.assertRaises(SystemExit) as e:
+            self.cli("--names")
+        self.assertIn("The login screen shows the picture of the day", str(e.exception))
+
 if __name__ == "__main__":
     unittest.main()

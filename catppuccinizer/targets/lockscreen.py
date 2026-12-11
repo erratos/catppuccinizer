@@ -35,6 +35,8 @@ class LockScreenWallpaper(WallpaperTarget):
                      "System Settings would do; seen the next time the screen locks. The "
                      "previous one is remembered.")
 
+    own_install_dir = True
+
     @property
     def install_dir(self):
         return user_wallpapers() / "catppuccinizer-lockscreen"

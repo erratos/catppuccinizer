@@ -373,22 +373,34 @@ def set_variable(text, key, value, raw=False):
 
 # ------------------------------------------------------------ INI files
 # [Section] / Key=Value files (plymouthd.conf): one key of one section read and
-# changed, the rest of the file kept byte for byte.
+# changed, the rest of the file kept byte for byte. A section may be a KDE nested
+# group, given as a list: ["Greeter", "Wallpaper"] is [Greeter][Wallpaper].
 INI_KEY = re.compile(r"[A-Za-z][A-Za-z0-9_.-]*")
+INI_HEAD = re.compile(r"^[ \t]*((?:\[[^\]\r\n]*\])+)[ \t]*(?:\r?\n|$)", re.M)
+
+
+def _ini_parts(section):
+    return [section] if isinstance(section, str) else list(section)
+
+
+def _ini_head(section):
+    return "".join(f"[{p}]" for p in _ini_parts(section))
 
 
 def _ini_section(text, section):
     """(start, end) of the body of [section] (the last one), or None."""
-    heads = list(re.finditer(r"^[ \t]*\[([^\]\r\n]*)\][ \t]*(?:\r?\n|$)", text, re.M))
+    want = _ini_parts(section)
+    heads = list(INI_HEAD.finditer(text))
     for i in reversed(range(len(heads))):
-        if heads[i].group(1).strip() == section:
+        if [p.strip() for p in re.findall(r"\[([^\]]*)\]", heads[i].group(1))] == want:
             return heads[i].end(), heads[i + 1].start() if i + 1 < len(heads) else len(text)
     return None
 
 
 def _ini_lines(text, section, key):
-    if not INI_KEY.fullmatch(key) or not INI_KEY.fullmatch(section):
-        raise SystemExit(f"Not an INI section and key: [{section}] {key!r}")
+    parts = _ini_parts(section)
+    if not INI_KEY.fullmatch(key) or not parts or not all(INI_KEY.fullmatch(p) for p in parts):
+        raise SystemExit(f"Not an INI section and key: {_ini_head(section)} {key!r}")
     body = _ini_section(text, section)
     if body is None:
         return body, []
@@ -419,7 +431,7 @@ def set_ini(text, section, key, value):
     nl = "\r\n" if "\r\n" in text else "\n"
     if body is None:
         sep = "" if not text else nl if text.endswith("\n") else nl * 2
-        return text + sep + f"[{section}]{nl}{key}={value}{nl}"
+        return text + sep + f"{_ini_head(section)}{nl}{key}={value}{nl}"
     at = len(text[:body[1]].rstrip("\r\n"))          # after the section's last line,
     at += 2 if text.startswith("\r\n", at) else 1 if text.startswith("\n", at) else 0   # its end
     prefix = "" if text[:at].endswith("\n") else nl    # (blank lines before the next one kept)

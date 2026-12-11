@@ -9,6 +9,12 @@ screens of the desktop, the lock screen…), how to read it and how to set it:
                              default), "image": its Image (a file:// URL) or None}}
     show(system, place, image, plugin)
                              set it (image: a path or a URL, or None)
+    remember(now) / put_back(system, place, kept)
+                             what apply keeps of each place, and restore sets back
+                             (by default shown(now) and show())
+
+system_wide: the state file is the system's (/var/lib/catppuccinizer), the steps
+need sudo.
 
 The source is an image, or 'current' (the default): the image each place shows
 (several places, several images: each one recoloured for its places). --install
@@ -17,6 +23,7 @@ place showed (in the target's state file), --restore sets that back and removes
 the copies. When a place shows a result installed here, 'current' is what it
 replaced: another flavour or accent never recolours a recolour.
 """
+import os
 from pathlib import Path
 from urllib.parse import quote, unquote, urlparse
 
@@ -67,10 +74,16 @@ class WallpaperTarget(Target):
     shown_title = "Shown now"        # the section of --list with the current image(s)
     apply_help = "install, then set it"
     apply_explain = None
+    system_wide = False
+    own_install_dir = False          # install_dir is the target's own: removed once empty
 
     @property
     def install_dir(self):
         return user_wallpapers()
+
+    @property
+    def state(self):
+        return state_file(self.name, system=self.system_wide)
 
     # --------------------------------------------------- the subclass's part
     def now(self):
@@ -82,6 +95,14 @@ class WallpaperTarget(Target):
     def show(self, system, place, image, plugin):
         raise NotImplementedError
 
+    def remember(self, now):
+        """{place: what apply keeps of it}: by default what shown() gives."""
+        return self.shown(now)
+
+    def put_back(self, system, place, kept):
+        """restore: set back what remember() kept of a place."""
+        self.show(system, place, kept.get("image"), kept.get("plugin"))
+
     def place_of(self, key):
         """A place from its key in the state file (a str)."""
         return key
@@ -92,6 +113,8 @@ class WallpaperTarget(Target):
 
     # ------------------------------------------------------------ options
     def options(self):
+        sudo = "run" if self.system_wide else None
+        root = " (sudo)" if self.system_wide else ""
         return [
             Option("image", label="Wallpaper", nargs="?", default=CURRENT, metavar="IMAGE",
                    accept="image", help=f"image to recolour, or 'current' (default): {self.what}"),
@@ -99,9 +122,10 @@ class WallpaperTarget(Target):
             PREVIEW_ANIMATION.replace(
                 help="only render the animated wallpaper, for the first flavour and accent, as "
                      "an animated WebP of before | after into <out>/previews/"),
-            step("install", help=f"copy the result to {tidy(self.install_dir)}"),
-            step("apply", help=self.apply_help, explain=self.apply_explain),
-            step("restore", help="set the previous wallpaper again and remove the installed ones"),
+            step("install", sudo=sudo, help=f"copy the result to {tidy(self.install_dir)}{root}"),
+            step("apply", sudo=sudo, help=self.apply_help + root, explain=self.apply_explain),
+            step("restore", sudo=sudo,
+                 help=f"set the previous wallpaper again and remove the installed ones{root}"),
         ]
 
     def check(self, a):
@@ -139,26 +163,27 @@ class WallpaperTarget(Target):
     # -------------------------------------------------------------- steps
     def install(self, a, built, system):
         for _, dst in built:
-            system.install_file(dst, self.install_dir, state_file(self.name), "file name")
+            system.install_file(dst, self.install_dir, self.state, "file name")
 
     def apply(self, a, built, system):
-        shown = self.shown(self.now())
-        system.keep_previous(state_file(self.name), {str(p): s for p, s in shown.items()})
+        now = self.now()
+        shown = self.shown(now)
+        system.keep_previous(self.state, {str(p): s for p, s in self.remember(now).items()})
         on = self.current_files(shown) if is_current(a) else {}
         for path, dst in built:
             for place in on.get(path, shown):
                 self.show(system, place, self.install_dir / dst.name, IMAGE_PLUGIN)
 
     def restore(self, a, system):
-        state, installed = system.restore_state(state_file(self.name), "file name")
+        state, installed = system.restore_state(self.state, "file name")
         for key, s in state.get("previous", {}).items():
             try:
-                self.show(system, self.place_of(key), s.get("image"), s.get("plugin"))
+                self.put_back(system, self.place_of(key), s)
             except SystemExit as e:            # a screen gone since: the others still
                 print(f"  note: {e}")
-        system.uninstall(state_file(self.name), self.install_dir, installed)
+        system.uninstall(self.state, self.install_dir, installed)
         d = self.install_dir
-        if d != user_wallpapers() and d.is_dir() and not any(d.iterdir()):
+        if self.own_install_dir and d.is_dir() and not any(d.iterdir()):
             system.remove(d)                   # a folder of its own, left empty
 
     # ------------------------------------------------------------ sources
@@ -178,7 +203,7 @@ class WallpaperTarget(Target):
     def originals(self, shown):
         """shown, where a place shows a result installed here: what it replaced (as
         --apply remembered it)."""
-        data = System.load_state(state_file(self.name))
+        data = System.load_state(self.state)
         installed, previous = set(data.get("installed", [])), data.get("previous", {})
         out = {}
         for place, s in shown.items():
@@ -201,8 +226,9 @@ class WallpaperTarget(Target):
                                  f"({plugin}), not an image: give the image to recolour")
             f = image_file(s["image"])
             if f is None:
-                raise SystemExit(f"{where[0].upper()}{where[1:]}: its wallpaper {s['image']} is "
-                                 "not a file here: give the image to recolour")
+                why = ("can only be read by root: run with sudo, or give the image to recolour"
+                       if unreadable(s["image"]) else "is not a file here: give the image to recolour")
+                raise SystemExit(f"{where[0].upper()}{where[1:]}: its wallpaper {s['image']} {why}")
             files.setdefault(f, []).append(place)
         return files
 
@@ -211,6 +237,20 @@ class WallpaperTarget(Target):
         for f, places in self.current_files(self.shown(self.now())).items():
             yield item(f, f.name, ", ".join(self.describe(p) for p in places), current=True,
                        thumb=f if f.suffix.lower() in IMAGES else None)
+
+
+def unreadable(value):
+    """Whether the file a wallpaper's Image names exists but this user may not read it."""
+    if not value:
+        return False
+    path = unquote(urlparse(value).path) if value.startswith("file://") else value
+    try:
+        os.stat(path)
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+    return not os.access(path, os.R_OK)
 
 
 def is_current(a):

@@ -16,6 +16,7 @@ transparency are preserved, and any colour can be remapped by hand.
 | `catppuccinize limine` | the Limine boot menu, with its wallpaper | [Limine](docs/limine.md) |
 | `catppuccinize wallpaper` | the KDE Plasma desktop wallpaper, recoloured and set | [Wallpaper](docs/wallpaper.md) |
 | `catppuccinize lockscreen` | the KDE Plasma lock screen wallpaper, recoloured and set | [Wallpaper](docs/wallpaper.md#lock-screen) |
+| `catppuccinize login` | the Plasma login screen (plasmalogin) wallpaper, recoloured and set | [Wallpaper](docs/wallpaper.md#login-screen) |
 | `catppuccinize ksplash` | the KDE Plasma splash screen shown after login | [KDE splash](docs/ksplash.md) |
 | `catppuccinize grub` | GRUB themes (`theme.txt`, images, icons) | [GRUB](docs/grub.md) |
 | `catppuccinize lut` | a colour table (`.cube`, Hald CLUT) for ffmpeg, GIMP, OBS… | [LUT export](docs/lut.md) |

@@ -40,6 +40,7 @@ catppuccinizer/
     limine.py         Limine boot menu
     wallpaper.py      KDE Plasma desktop wallpaper (read and set over D-Bus)
     lockscreen.py     KDE Plasma lock screen wallpaper (kscreenlockerrc)
+    login.py          Plasma login screen wallpaper (/etc/plasmalogin.conf, sudo)
     ksplash.py        KDE Plasma splash screen
     lut.py            LUT export (Hald CLUT, .cube)
     grub.toml         GRUB themes: a declarative target
@@ -58,7 +59,7 @@ tests/
   test_previews.py    --preview / --preview-animation: first flavour and accent, no build
   test_folder.py      core.folder (parts of a theme folder) and the "hex" colour syntax
   test_declarative.py TOML targets: schema, trust, discovery, steps in a temporary home
-  test_wallpaper.py   wallpaper (a simulated Plasma) and lockscreen (kscreenlockerrc in a temporary home)
+  test_wallpaper.py   wallpaper (a simulated Plasma), lockscreen and login (their files in a temporary folder)
 ```
 
 ## Core API (what targets use)
@@ -96,7 +97,7 @@ tests/
 | `system.System` | `copy_tree`, `copy_file`, `write_text(…, backup=True)`, `remove`, `run`, `load_state` / `save_state`: every change a step makes, printed (only listed with `--dry-run`) |
 | `System.install_tree(src, base, state)` / `install_file(src, base, state)` / `keep_previous(state, current, name)` / `restore_state(state)` / `uninstall(state, base, names)` | results installed as folders (or files) of one system folder: copied and remembered; what apply replaced, remembered once; for restore, the state and the installed names (checked); removed |
 | `system.get_variable(text, key)` / `set_variable(text, key, value, raw)` / `unquote(raw)` | a `KEY="value"` file (`/etc/default/grub`): the raw value; the text with it set (checked and quoted), restored (`raw`) or removed (`None`), the rest byte for byte |
-| `system.get_ini(text, section, key)` / `set_ini(text, section, key, value)` / `config_text(path)` | an INI file (`plymouthd.conf`): a key of a section read, set or removed (`None`), the rest byte for byte; a configuration file as it is (`""` when missing) |
+| `system.get_ini(text, section, key)` / `set_ini(text, section, key, value)` / `config_text(path)` | an INI file (`plymouthd.conf`): a key of a section read, set or removed (`None`), the rest byte for byte; a KDE nested group is a list (`["Greeter", "Wallpaper"]`: `[Greeter][Wallpaper]`); a configuration file as it is (`""` when missing) |
 | `settings.setting(flag, help, check=… / choices=…)` / `integer` / `decimal` / `pattern` / `plain_text` | a [system setting](#system-settings) and the checks of its value (`default` always accepted) |
 | `settings.given(args, options)` / `remember(system, state, changes, current)` / `settings_state(target, system)` | the settings given; what to write for them, the values they replace kept in the settings state file (`default` writes them back) |
 | `paths.config_dir()` | the user's configuration folder (`~/.config/catppuccinizer`, the invoking user's under sudo) |
