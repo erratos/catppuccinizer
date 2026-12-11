@@ -34,6 +34,7 @@ header {
   backdrop-filter: blur(8px); border-bottom: 1px solid var(--surface0);
 }
 .bar { max-width: 1440px; margin: 0 auto; padding: 10px 20px; display: flex; gap: 18px; align-items: center; flex-wrap: wrap; }
+.showall { margin-left: auto; font-size: 13px; color: var(--subtext0); }
 .brand { display: flex; gap: 10px; align-items: center; font-weight: 700; font-size: 16px; letter-spacing: .2px; }
 .brand .dots { display: grid; grid-template-columns: 9px 9px; gap: 2px; }
 .brand .dots i { width: 9px; height: 9px; border-radius: 50%; display: block; }
@@ -84,7 +85,7 @@ main { max-width: 1440px; margin: 0 auto; padding: 20px; display: grid; gap: 20p
 /* an option that does not count now (core.options.active): greyed, its controls covered so
    that hovering anywhere on it shows why (title); its "?" stays usable */
 .off { position: relative; }
-.opt.off, .source.off { opacity: .5; }
+.opt.off, .source.off, .mapeditor.off { opacity: .5; }
 .opt.off::after, .source.off::after { content: ""; position: absolute; inset: 0; cursor: not-allowed; }
 .off .qbtn { position: relative; z-index: 1; }
 .group > summary .why { font-weight: 400; color: var(--overlay1); }
@@ -377,6 +378,7 @@ dialog::backdrop { background: rgba(0,0,0,.55); backdrop-filter: blur(2px); }
   <div class="bar">
     <div class="brand"><span class="dots" id="dots"></span>catppuccinizer <small id="ver"></small></div>
     <nav class="targets" id="tabs" aria-label="Target"></nav>
+    <label class="check showall" title="Unfold everything: every option of the target on screen, the ones that do not count now greyed with the reason, both tabs at once, the command and the source colours"><input type="checkbox" id="showall"> Show all settings</label>
   </div>
 </header>
 
@@ -502,7 +504,7 @@ dialog::backdrop { background: rgba(0,0,0,.55); backdrop-filter: blur(2px); }
 "use strict";
 const TOKEN = new URLSearchParams(location.search).get("t") || "";
 const $ = (id) => document.getElementById(id);
-const S = { schema: null, target: null, values: {}, sudo: {}, dry: {}, page: {}, outOpen: false, colourEdit: {}, hover: null, job: null, since: 0, cmd: null, lastOut: null,
+const S = { schema: null, target: null, values: {}, sudo: {}, dry: {}, page: {}, outOpen: false, all: false, colourEdit: {}, hover: null, job: null, since: 0, cmd: null, lastOut: null,
             colourCache: new Map(), colourError: null, colourSeq: 0, colourLoading: null, names: null, namesSeq: 0, helpOpen: new Set(),
             btnErr: {}, btnCmd: {}, built: {}, accentUnused: false, stepArgs: {}, parts: {}, live: null, liveBusy: false, livePending: false, liveImage: {},
             settings: {}, several: {} };
@@ -653,6 +655,7 @@ function factReason(fact, allowed) {
     const m = vals().method ?? opt("method")?.default;
     return `Not used: ${m} chose ${analysis().methods.join(" and ")} for ${n > 1 ? `all ${n} images` : "this image"} (this setting is for ${allowed.join(" or ")})`;
   }
+  if (fact === "remappable") return "Nothing in this source can be remapped: it has no source colours (a LUT method)";
   return `Not used with this source (${fact})`;
 }
 // core.options.RECOLOURING
@@ -672,7 +675,7 @@ function offReason(o) {
   }
   for (const [k, allowed] of Object.entries(o.when || {})) {
     const fact = k.slice(9);
-    if (k.startsWith("analysis.") && !HIDING_FACTS.has(fact) && !whenMet({ [k]: allowed })) return factReason(fact, allowed);
+    if (k.startsWith("analysis.") && (S.all || !HIDING_FACTS.has(fact)) && !whenMet({ [k]: allowed })) return factReason(fact, allowed);
   }
   const clash = (o.unless || []).find(givenVal);
   if (clash) return `Not with ${flagOf(clash)}: it is one or the other (clear ${flagOf(clash)} to use this one)`;
@@ -700,7 +703,8 @@ function render() {
   const t = cur(), form = $("form");
   const intro = h("p", { class: "intro" }, h("b", {}, t.name), " — ", flowSentence(t));
   const sys = hasSystem(), page = sys ? (S.page[S.target] || "theme") : "theme";
-  const cards = [sys ? pageTabs(page) : null, intro];
+  // "Show all settings": both tabs' cards one after the other, no tab bar
+  const cards = [sys && !S.all ? pageTabs(page) : null, intro];
   let n = 0;
   const sources = t.options.filter((o) => o.role === "source");
   if (sources.length) cards.push(card(++n, "Source", sources.map(sourceField)));
@@ -720,7 +724,7 @@ function render() {
         h("span", {}, "Each one first lists what it will change (a dry run) and waits for your OK.")),
       $("steps"), $("blockedsteps"), $("stepopts"), $("stepshelp")]) : null;
     const settings = t.has_settings ? card(null, "System settings", settingsCard(t)) : null;
-    const adv = sysOpts.length ? h("section", { class: "card" }, h("details", { class: "mgroup", style: { margin: 0, border: 0, padding: 0 }, open: sysOpts.some((o) => givenVal(o.dest)) },
+    const adv = sysOpts.length ? h("section", { class: "card" }, h("details", { class: "mgroup", style: { margin: 0, border: 0, padding: 0 }, open: S.all || sysOpts.some((o) => givenVal(o.dest)) },
       h("summary", {}, "Advanced", h("span", { class: "why" }, ` — where the system steps look: ${sysOpts.map(nice).join(", ")}`)),
       h("div", { class: "opts" }, sysOpts.map(optionField)))) : null;
     for (const c of [steps_, settings, adv].filter(Boolean)) { c.dataset.tab = "system"; cards.push(c); }
@@ -731,11 +735,12 @@ function render() {
   const outSet = givenVal("out") || givenVal("suffix");
   $("outfold").replaceChildren(pathField(opt("out"), { placeholder: tidy(t.out), accept: "dir" }),
     opt("suffix") ? h("div", { class: "opts", style: { marginTop: "8px" } }, optionField(opt("suffix"))) : null);
-  if (outSet) S.outOpen = true;
+  if (outSet || S.all) S.outOpen = true;
   $("outfold").classList.toggle("hidden", !S.outOpen);
   $("outtoggle").classList.remove("hidden");
   $("outtoggle").textContent = S.outOpen ? "Hide" : "Change…";
-  $("systemlink").classList.toggle("hidden", !sys);
+  $("systemlink").classList.toggle("hidden", !sys || S.all);
+  if (S.all) $("cmdfold").open = true;
   $("systemlink").replaceChildren(sys ? h("a", { href: "#", onclick: (e) => { e.preventDefault(); showPage("system"); window.scrollTo({ top: 0, behavior: "smooth" }); } },
     `${steps().map(label).concat(t.has_settings ? ["Configure"] : []).join(", ")}: in the System tab`) : "");
   if (t.has_settings) loadSettings();
@@ -816,7 +821,7 @@ function pageTabs(page) {
 }
 function showPage(page) {
   S.page[S.target] = page;
-  document.querySelectorAll("#form > [data-tab]").forEach((c) => c.classList.toggle("hidden", c.dataset.tab !== page));
+  document.querySelectorAll("#form > [data-tab]").forEach((c) => c.classList.toggle("hidden", !S.all && c.dataset.tab !== page));
   document.querySelectorAll("#ptabs button").forEach((b) => b.classList.toggle("on", b.dataset.page === page));
 }
 
@@ -962,13 +967,14 @@ function coloursCard(t, hasSource) {
     const open = colourEditOpen();
     out.push(h("div", { class: "csummary", id: "coloursummary" }),
       h("div", { id: "colourfold", class: open ? "" : "hidden" }, h("div", { id: "colourlist", class: "colourlist" }),
-        opt("map") && shown(opt("map")) ? mapEditor() : null));
-  } else if (hasSource && opt("map") && shown(opt("map"))) out.push(mapEditor());
+        opt("map") && (S.all || shown(opt("map"))) ? mapEditor() : null));
+  } else if (hasSource && opt("map") && (S.all || shown(opt("map")))) out.push(mapEditor());
   return out;
 }
 // The colours' details (parts, source colours, -m): folded under the summary, open by
 // themselves once a -m or an accent per part is given.
 function colourEditOpen() {
+  if (S.all) return true;
   return S.colourEdit[S.target] ?? ((vals().map || []).length > 0 || Object.keys(S.parts[S.target] || {}).length > 0);
 }
 function toggleColourEdit(open = !colourEditOpen()) {
@@ -982,7 +988,7 @@ function renderSummary() {
   const box = $("coloursummary");
   if (!box) return;
   const r = colourResult(), t = cur(), open = colourEditOpen();
-  const edit = h("a", { href: "#", class: "edit", onclick: (e) => { e.preventDefault(); toggleColourEdit(); } }, open ? "Hide" : "Edit");
+  const edit = S.all ? "" : h("a", { href: "#", class: "edit", onclick: (e) => { e.preventDefault(); toggleColourEdit(); } }, open ? "Hide" : "Edit");
   if (S.colourLoading === analysisKey()) return box.replaceChildren(h("span", { class: "hint", style: { margin: 0 } }, "Analysing the source…"), edit);
   if (!r) return box.replaceChildren(h("span", { class: "hint", style: { margin: 0 } }, sourceChosen() ? "" : "The colours of the source show once it is chosen."), edit);
   if (r.error) return box.replaceChildren(h("span", { class: "err", style: { margin: 0 } }, "⚠ ", r.error), edit);
@@ -1066,7 +1072,7 @@ async function analyseColours() {
   S.colourLoading = null;
   // the remap editor depends on the result (nothing remappable: hidden), the method
   // settings on what auto chose (greyed)
-  if (opt("map") && !!document.querySelector(".mapeditor") !== shown(opt("map"))) render();
+  if (opt("map") && !!document.querySelector(".mapeditor") !== (S.all || shown(opt("map")))) render();
   else { renderColours(); renderMethod(); refreshVisibility(); }
   scheduleCommand();
 }
@@ -1165,7 +1171,7 @@ function mapEditor() {
   const save = () => setVal("map", rows.filter(([a, b]) => a.trim() && b).map(([a, b]) => `${a.trim()}=${b}`));
   const dl = h("datalist", { id: "detnames" }, knownNames().map((k) => h("option", { value: k })));
   const [mq, mhelp] = helpParts(opt("map"));
-  const box = h("div", { class: "mapeditor" }, h("div", { class: "label" }, h("span", {}, "Colour remapping (-m)", mq), h("span", {}, "optional")), mhelp, dl);
+  const box = h("div", { class: "mapeditor", "data-dest": "map" }, h("div", { class: "label" }, h("span", {}, "Colour remapping (-m)", mq), h("span", {}, "optional")), mhelp, dl);
   const list = h("div");
   const draw = () => {
     list.replaceChildren(...rows.map((r, i) => {
@@ -1292,10 +1298,11 @@ const methodOf = (o) => o.scope.startsWith("method:") ? o.scope.slice(7) : null;
 function settingsBlock(list) {
   // an option that waits for another choice of this card (an algorithm's own knobs, the
   // other algorithm chosen) is left out, not greyed: changing that choice brings it
-  list = list.filter((o) => whenMet(Object.fromEntries(Object.entries(o.when || {}).filter(([k]) => k !== "method" && !k.startsWith("analysis.")))));
+  // ("Show all settings": kept, greyed with the reason)
+  if (!S.all) list = list.filter((o) => whenMet(Object.fromEntries(Object.entries(o.when || {}).filter(([k]) => k !== "method" && !k.startsWith("analysis.")))));
   const tune = list.filter((o) => o.level !== "advanced"), adv = list.filter((o) => o.level === "advanced");
   return [tune.length ? h("div", { class: "opts" }, tune.map(optionField)) : null,
-    adv.length ? h("details", { class: "mgroup", open: adv.some((o) => givenVal(o.dest)) },
+    adv.length ? h("details", { class: "mgroup", open: S.all || adv.some((o) => givenVal(o.dest)) },
       h("summary", {}, "Advanced", h("span", { class: "why" }, ` — ${adv.map(nice).join(", ")}`)),
       h("div", { class: "opts" }, adv.map(optionField))) : null];
 }
@@ -1330,12 +1337,20 @@ function methodCard() {
       const tag = used === null ? h("span", { class: "why" }, "the analysis of the source tells")
         : used ? h("span", { class: "tag used" }, methods.length > 1 ? `auto chose ${k} for some images` : `auto chose ${k} for ${n > 1 ? `all ${n} images` : "this image"}`)
         : h("span", { class: "why" }, `auto chose ${methods.join(" and ")} for ${n > 1 ? `all ${n} images` : "this image"}`);
-      out.push(h("details", { class: "mblock" + (used ? " used" : ""), open: used !== false },
+      out.push(h("details", { class: "mblock" + (used ? " used" : ""), open: S.all || used !== false },
         h("summary", {}, `If auto picks ${label}`, tag), ...settingsBlock(list)));
     }
     out.push(...settingsBlock(forChosen.filter((o) => !["keys", "lut"].includes(methodOf(o)))));
   } else if (m) out.push(...settingsBlock(forChosen));
   if (always.length) out.push(m ? h("p", { class: "hint" }, "Used whatever the method:") : null, ...settingsBlock(always));
+  // "Show all settings": the other methods' settings too, by method, greyed
+  if (S.all) {
+    const rest = others.filter((o) => o.when?.method && !forChosen.includes(o)), by = {};
+    for (const o of rest) (by[methodOf(o) || o.when.method.join(", ")] ||= []).push(o);
+    for (const [name, list] of Object.entries(by))
+      out.push(h("details", { class: "mblock", open: true }, h("summary", {}, `Settings of ${name}`,
+        h("span", { class: "why" }, `only with --method ${[...new Set(list.flatMap((o) => o.when.method))].join(" or ")}`)), ...settingsBlock(list)));
+  }
   return out;
 }
 
@@ -1435,13 +1450,13 @@ function refreshVisibility() {
     const o = opt(el.dataset.dest);
     if (!o) return;
     const why = offReason(o);
-    el.classList.toggle("hidden", !whenMet(analysisOnly(o.when)));
+    el.classList.toggle("hidden", !S.all && !whenMet(analysisOnly(o.when)));
     el.classList.toggle("off", !!why);
     el.title = why || "";
     // an option's reason is written under it too, not only in its tooltip; the method's
     // once under its buttons, not again under each of its settings
     const methods = el.classList.contains("methods");
-    if (el.classList.contains("opt") || methods) {
+    if (el.classList.contains("opt") || methods || el.classList.contains("mapeditor")) {
       const same = !methods && el.closest("#methodbody") && opt("method") && offReason(opt("method")) === why;
       let w = methods ? (el.nextElementSibling?.classList.contains("offwhy") ? el.nextElementSibling : null) : el.querySelector(":scope > .offwhy");
       if (why && !same && !w) { w = h("p", { class: "offwhy" }); if (methods) el.after(w); else el.append(w); }
@@ -2061,6 +2076,7 @@ $("copy").onclick = async () => {
   catch { const r = document.createRange(); r.selectNodeContents($("cmdtext")); getSelection().removeAllRanges(); getSelection().addRange(r); toast("Selected: Ctrl+C to copy"); }
 };
 $("runbtn").onclick = () => run(null);
+$("showall").onchange = (e) => { S.all = e.target.checked; store.set("showAll", S.all); $("cmdfold").open = S.all; if (!S.all) S.outOpen = false; render(); };
 $("outtoggle").onclick = (e) => {
   e.preventDefault(); S.outOpen = !S.outOpen;
   $("outfold").classList.toggle("hidden", !S.outOpen); $("outtoggle").textContent = S.outOpen ? "Hide" : "Change…";
@@ -2078,6 +2094,8 @@ setInterval(() => api("/api/ping").catch(() => setStatus("fail", "The catppuccin
   S.values = store.get("values", {}) || {};
   S.parts = store.get("parts", {}) || {};
   S.stepArgs = store.get("stepArgs", {}) || {};
+  S.all = !!store.get("showAll", false);
+  $("showall").checked = S.all;
   const names = S.schema.targets.map((t) => t.name);
   S.target = names.includes(store.get("target")) ? store.get("target") : names[0];
   for (const t of names) if (typeof S.values[t] !== "object" || Array.isArray(S.values[t])) S.values[t] = {};

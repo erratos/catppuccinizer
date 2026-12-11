@@ -86,6 +86,8 @@ leaves your computer, nothing more to install.
 - **Guided**: each card says whether it is ready or what it lacks, and the
   top of the right column what to do next (*Preview image or Build*, then
   *Ready to install*).
+- **Show all settings**: one switch unfolds everything, every option on
+  screen, the ones that do not count now greyed with the reason.
 - **Command**: the files *Build* would write are listed as you go, and the
   exact `catppuccinize …` line the page runs is one click away (*Equivalent
   command*): copy it to script the same thing.

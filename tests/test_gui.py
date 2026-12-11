@@ -68,6 +68,13 @@ class Gui(unittest.TestCase):
         # the method card: a few words on each method's button, then what it is for
         self.assertEqual(list(kinds["method"]["choice_help"]), kinds["method"]["choices"])
         self.assertEqual(kinds["method"]["choice_help"]["keys"][0], "flat art")
+        # every option has a place in the page (by its role) and a level ("Show all
+        # settings" unfolds the advanced ones): nothing is left without one
+        from catppuccinizer.core.options import LEVELS
+        for t in s["targets"]:
+            for o in t["options"]:
+                self.assertIn(o["role"], {"source", "common", "option", "step", "preview"}, (t["name"], o["dest"]))
+                self.assertIn(o["level"], LEVELS, (t["name"], o["dest"]))
         # the System tab says what the steps change; a target without steps, nothing
         touches = {t["name"]: t["touches"] for t in s["targets"]}
         self.assertIsNone(touches["image"])

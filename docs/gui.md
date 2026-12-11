@@ -22,17 +22,27 @@ without your choices. `--port N` picks the port (`0`: any free one),
 
 ## Using it
 
-1. **Target**: the tabs at the top (`image`, `plymouth`, `limine`, `ksplash`,
-   `lut`, `grub`, and your [TOML targets](architecture.md#declarative-targets-toml)).
-   Under them, one sentence says what the target does, from what it can do
-   (previews, steps, settings): *Recolour a Plymouth theme: preview the result
-   here, build it into a folder, then install it (asks for your password)*.
-   Each numbered card says on its right whether it is ready (✓, *✓ default*
-   for a source left to its default) or what it lacks (*choose images*), and
-   the top of the *Run* card says what can be done next: *Next: Preview image
-   or Build*, then *Built. Ready to install: System tab* once Build has run
-   (until the form changes).
-2. **Source**, from three places, a button each (or type a path):
+The header holds the target tabs (`image`, `plymouth`, `limine`, `ksplash`,
+`lut`, `grub`, and your [TOML targets](architecture.md#declarative-targets-toml))
+and the **Show all settings** switch. Under the tabs, one sentence says what
+the target does, from what it can do (previews, steps, settings): *Recolour a
+Plymouth theme: preview the result here, build it into a folder, then install
+it (asks for your password)*.
+
+The left column holds what is made, in numbered cards; the right column runs
+it: the live preview, the *Run* card (the buttons) and the *Output* card (the
+log and the results). Targets that change the system split the left column in
+two tabs, **Theme** and **System** ([below](#the-system-tab)).
+
+The page guides you: each numbered card says on its right whether it is ready
+(✓, *✓ default* for a source left to its default) or what it lacks (*choose
+images*), and the top of the *Run* card says what can be done next: *Next:
+choose images*, *Next: Preview image or Build*, then *Built. Ready to install:
+System tab* once Build has run (until the form changes).
+
+### The cards
+
+1. **Source**, from three places, a button each (or type a path):
    - *System locations…*: what this computer has, in sections, with what the
      system uses now marked *in use*; a section that cannot be read (an ESP
      only root can read) says why, the others are still there;
@@ -70,7 +80,7 @@ without your choices. `--port N` picks the port (`0`: any free one),
      sudo. Other sources: as for images;
    - GRUB: the installed themes; other sources: the Gnome-look GRUB themes (in
      the panel) and Gorgeous GRUB.
-3. **Colours**: click a flavour and an accent (by default Mocha and mauve,
+2. **Colours**: click a flavour and an accent (by default Mocha and mauve,
    marked with a dashed border: one result). *All four* and *All 14* pick
    them all; *several* (or Ctrl/Shift+click) lets a click add or remove one.
    Each flavour and accent gives its own result: the line under the accents
@@ -82,7 +92,7 @@ without your choices. `--port N` picks the port (`0`: any free one),
    gives it to each image's main colour); with
    `auto` it depends on each image, so the output notes it after the run
    (*the accent was ignored* next to *Done*).
-4. **Method**: one button per method, with a few words on it (*flat art*,
+3. **Method**: one button per method, with a few words on it (*flat art*,
    *photos*, *photos + accent*…); under them, what the chosen one is for and
    its own settings only (`--separation` for `keys`; `--keep-lum`,
    `--smooth`, `--chroma`, `--dark-fade` for `lut` and `lut-accent`; the
@@ -92,59 +102,68 @@ without your choices. `--port N` picks the port (`0`: any free one),
    (*auto chose lut for this image*), the other folded with what auto chose.
    The rarely changed ones (`--auto-fit`, the algorithms' knobs) are under
    *Advanced*, open by itself when one is set. A setting of another method
-   is not in the page, and not in the command. Plymouth has no method to
-   choose: only `--separation`. For Limine, the card is greyed until a
-   wallpaper is chosen.
-5. **Options**: the other options of the target, with their help; **?** next to an
-   option opens a longer explanation and, for the colour options, a comparison
-   picture (click it to enlarge). The flavours, the accents, the method, the
-   remapping and the system steps have one too. An option that has no effect
-   with the current choices is greyed, and the reason is written under it:
-   `--hald-level` / `--cube-size` need their format; for Limine, `--style`
-   needs a wallpaper (the method's reason is written once, under its
-   buttons, with **Choose wallpaper…**).
-   Preview, Build and the system steps are greyed the same way when their
-   command would fail, and the command line's own message is written under
-   them (Build's under the command), one line per reason: *Install, Apply,
-   Test: … need a single flavour and a single accent*. A known reason comes
-   with the button that fixes it: **Use red only** (the first of the accents
-   chosen), **System locations…** when the source is missing, **Clear**
-   the other one when two options exclude each other. Each button's tooltip
-   ends with its command; pointing at a button, with the mouse or the
-   keyboard, shows its command and where it writes without moving anything
-   on the page.
-6. **Live preview**: as soon as an image is chosen (`image`, Limine's
-   wallpaper), the top of the right column shows it recoloured, updated as you
-   change the flavour, the accent, the method, the sliders or `-m`. Drag across
-   it to compare: the original on the left of the line, the result on its
-   right. A folder or several images: the list under it picks the one shown.
-   The line under it says the method used (with `auto`, what it chose), the
-   first flavour and accent (as *Preview image*), whether the accent is
-   ignored, and how long the update took
-   ([how it works](#live-preview)). It shows the picture being recoloured,
-   not a whole theme: for Limine, the wallpaper without the menu (*Preview
-   image* draws the menu); for themes and splash screens, the previews below.
-7. **Preview image** renders one before/after image (`--preview`), **Preview
-   animation** the main animation of a Plymouth theme or splash screen
-   (`--preview-animation`, played in the page), both for the first flavour and
-   accent ([previews](colours.md#previews)); **Build** writes
-   the result into the output folder, without sudo and without installing
-   anything (the line under the buttons says where). Its **Change…** link
-   unfolds the folder and `--suffix`, the word added to the output names (open
-   by itself when one of them is set). Left empty,
-   the folder is `catppuccinizer/images` (`luts`, `themes`) in your Pictures
-   folder (`XDG_PICTURES_DIR` of `user-dirs.dirs`: `~/Pictures`, `~/Images`…;
-   the home without one), and the command says so with `-o`: the command line
-   alone writes into the current folder (`./images`), which for a GUI started
-   from a launcher would be the home.
+   is left out of the page (unless *Show all settings*) and of the command.
+   Plymouth has no method to choose: only `--separation`. For Limine, the
+   card is greyed until a wallpaper is chosen, with **Choose wallpaper…**.
+4. **Options**: the other options of the target, with their help.
 
-**Equivalent command**, folded under the buttons, shows the exact
-`catppuccinize …` line the page runs (point at a button to see its own; its
-tooltip ends with it too). Copy it to script the same thing later. Under it,
-the error the command line would give when something is missing.
-Under it, the files and folders **Build** would write are listed as you change
-the options (`catppuccinize … --names`); those already there are marked
-*replaced*.
+**?** next to an option opens a longer explanation and, for the colour
+options, a comparison picture (click it to enlarge); the flavours, the
+accents, the method, the remapping and the system steps have one too. An
+option that has no effect with the current choices is greyed, and the reason
+is written under it: `--hald-level` / `--cube-size` need their format; for
+Limine, `--style` needs a wallpaper.
+
+### Run
+
+- **Live preview**: as soon as an image is chosen (`image`, Limine's
+  wallpaper), the top of the right column shows it recoloured, updated as you
+  change the flavour, the accent, the method, the sliders or `-m`. Drag across
+  it to compare: the original on the left of the line, the result on its
+  right. A folder or several images: the list under it picks the one shown.
+  The line under it says the method used (with `auto`, what it chose), the
+  first flavour and accent (as *Preview image*), whether the accent is
+  ignored, and how long the update took ([how it works](#live-preview)). It
+  shows the picture being recoloured, not a whole theme: for Limine, the
+  wallpaper without the menu (*Preview image* draws the menu); for themes and
+  splash screens, the previews below.
+- **Preview image** renders one before/after image (`--preview`), **Preview
+  animation** the main animation of a Plymouth theme or splash screen
+  (`--preview-animation`, played in the page), both for the first flavour and
+  accent ([previews](colours.md#previews)); **Build** writes the result into
+  the output folder, without sudo and without installing anything.
+- **Output folder**: the line under the buttons says where Build writes. Its
+  **Change…** link unfolds the folder and `--suffix`, the word added to the
+  output names (open by itself when one of them is set). Left empty, the
+  folder is `catppuccinizer/images` (`luts`, `themes`) in your Pictures folder
+  (`XDG_PICTURES_DIR` of `user-dirs.dirs`: `~/Pictures`, `~/Images`…; the
+  home without one), and the command says so with `-o`: the command line
+  alone writes into the current folder (`./images`), which for a GUI started
+  from a launcher would be the home.
+- **Greyed buttons**: Preview, Build and the system steps are greyed when
+  their command would fail, and the command line's own message is written
+  under them (Build's under the command), one line per reason: *Install,
+  Apply, Test: … need a single flavour and a single accent*. A known reason
+  comes with the button that fixes it: **Use red only** (the first of the
+  accents chosen), **System locations…** when the source is missing,
+  **Clear** the other one when two options exclude each other.
+- **Equivalent command**, folded under the buttons, shows the exact
+  `catppuccinize …` line the page runs. Pointing at a button, with the mouse
+  or the keyboard, shows its own command and where it writes, without moving
+  anything on the page; each button's tooltip ends with its command too. Copy
+  it to script the same thing later. Under it, the error the command line
+  would give when something is missing, and the files and folders **Build**
+  would write, listed as you change the options (`catppuccinize … --names`);
+  those already there are marked *replaced*.
+
+### Show all settings
+
+The switch in the header unfolds everything: every option of the target is on
+screen, the ones that do not count now greyed with the reason (the other
+methods' settings, *Only with --method lutgen*; the remapping when nothing can
+be remapped), both tabs' cards one after the other, the *Advanced* groups, the
+source colours and the equivalent command. The page remembers it, like your
+choices.
 
 ### Live preview
 
@@ -199,20 +218,9 @@ several images the editor says so. The preview's third panel, for pictures recol
 the colour each pixel is attached to. A name the analysis did not
 find is underlined in red (a `#rrggbb` source colour is always accepted). When
 nothing can be remapped (`--method lut`, a LUT has no source colours), the
-editor is hidden and the list says why.
+editor is hidden (greyed with *Show all settings*) and the list says why.
 
-### System settings
-
-Targets with display settings (Limine, Plymouth, KDE splash, GRUB) have a
-**System settings** card in their System tab, apart from the theme: each setting with its value
-now (read from the system; Limine's needs root to read the ESP, the card says
-so), a field or buttons to change it (left empty: kept), and **↺ default** to
-undo it. **Configure** (marked **sudo** where it needs root) writes only the
-settings given, builds nothing, and follows *Dry run*; the values shown are
-read again afterwards. *Tips* lists the target's advice. Build and the other
-steps never carry these settings.
-
-### Install, apply, test, restore
+### The System tab
 
 Targets that can change the system (Plymouth, Limine, KDE splash, GRUB) have
 two tabs above their cards: **Theme** (source, colours, method, options: what
@@ -252,6 +260,17 @@ The right column keeps *Preview* and *Build*, with a link to the System tab.
   of the source colours, with sudo, to read files only root can read (Limine's
   wallpaper on an ESP only root can read). What they write is handed back to
   you.
+
+### System settings
+
+Targets with display settings (Limine, Plymouth, KDE splash, GRUB) have a
+**System settings** card in their System tab, apart from the theme: each setting with its value
+now (read from the system; Limine's needs root to read the ESP, the card says
+so), a field or buttons to change it (left empty: kept), and **↺ default** to
+undo it. **Configure** (with sudo when the System tab is marked so) writes only the
+settings given, builds nothing, and follows *Dry run*; the values shown are
+read again afterwards. *Tips* lists the target's advice. Build and the other
+steps never carry these settings.
 
 ## Security
 
