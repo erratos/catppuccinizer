@@ -100,8 +100,8 @@ without your choices. `--port N` picks the port (`0`: any free one),
    them (Build's under the command), one line per reason: *Install, Apply,
    Test: … need a single flavour and a single accent*. A known reason comes
    with the button that fixes it: **Use red only** (the first of the accents
-   chosen), **System locations…** when the source is missing, **Clear
-   --preview** when two options exclude each other. Each button's tooltip
+   chosen), **System locations…** when the source is missing, **Clear**
+   the other one when two options exclude each other. Each button's tooltip
    ends with its command; pointing at a button, with the mouse or the
    keyboard, shows its command and where it writes without moving anything
    on the page.
