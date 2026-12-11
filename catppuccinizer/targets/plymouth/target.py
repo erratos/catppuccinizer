@@ -524,7 +524,7 @@ def find_theme(arg):
 def made_from(name):
     """The installed theme a catppuccinizer result was made from, read in its name
     (catppuccin-<flavour>-<theme>[-<accent>][-…]), or None. The longest installed name
-    that fits: cachyos-bootanimation rather than cachyos."""
+    that fits: spinner-dark rather than spinner."""
     m = re.fullmatch(rf"catppuccin-(?:{'|'.join(FLAVORS)})-(.+)", name)
     if not m:
         return None
