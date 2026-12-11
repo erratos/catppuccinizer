@@ -708,13 +708,18 @@ The three slowest points, in order:
 2. **`clut.apply_cube`**: trilinear interpolation in numpy, ~0.2 s per
    megapixel; it dominates `lut` / `lutgen` on large wallpapers.
 3. **Analysis of a large image** (`detect_group`, `fit_error`, `sharpness`):
-   about 0.5 s and 500 MB for a 4K picture: decoding the file 90 ms (once:
-   `fit_error` and `sharpness` reduce the decoded image, they no longer open
-   the file again), `fit_error` and `sharpness` 30 ms each, `detect_group`
-   0.38 s, as it works on the full resolution in float32: about ten passes over
-   the pixels of 30 to 90 ms each
-   (difference to the background, distance, selections, percentile, the
-   400 000-pixel sample), none dominant. The per-pixel maximum over the three
+   about 0.45 s for a 4K picture: decoding the file 90 ms (once: `fit_error`
+   and `sharpness` reduce the decoded image, they no longer open the file
+   again), `fit_error` and `sharpness` 30 ms each, `detect_group` 0.3 s
+   (0.39 s in float32 before). `detect_group` works on the full resolution,
+   in 8-bit pixels and 16-bit differences (exact, as in float32): passes over
+   every pixel (difference to the background, distance, selections,
+   percentile) about 140 ms, the 400 000-pixel sample 45 ms (it must stay
+   numpy's draw, or the colours change), the clustering of that sample
+   77 ms. A compiled per-pixel pass was tried (Rust, called through
+   `ctypes`): identical results, 0.18 s instead of 0.3 s, but the live
+   preview would still be over 0.2 s, for a compiled part to install and
+   keep identical to numpy: left out. The per-pixel maximum over the three
    channels is written as two `np.maximum` (`detect.channel_max`): numpy
    reduces a 3-wide last axis ten times more slowly.
 
@@ -732,13 +737,13 @@ flavour, accent, `-m`, `--auto-fit`, `--keep-lum`, `--smooth`, `--chroma` or
 |---|---|---|
 | 3840×2160 PNG photo, `auto` → `lut` | 0.64 s | 50 ms with a new cube (`build_lut` ~25 ms, `apply_cube` + PNG ~25 ms), 27 ms with a cached one |
 | 3440×1440 JPEG line art, `auto` → `keys` | 0.26 s | 2 ms; `lut-accent` 45 ms with a new accent (its cube) |
-| `--separation` moved | — | the analysis itself changes, done again on the full image: 0.3 to 0.6 s (4K), 0.27 s (3440×1440) |
+| `--separation` moved | — | the analysis itself changes, done again on the full image: 0.22 to 0.53 s (4K), 0.27 s (3440×1440) |
 
 In the page, from a change to the new image: about 200 ms, 120 of them the
 debounce. The goal (under 200 ms on the server) is met for everything but
-`--separation` and `--method`, which change the analysis (0.3 to 0.6 s on a
-4K picture, was 1.3 s before `detect_group` was reworked and the file decoded
-once). Analysing a reduced image instead was measured and left out: at half
+`--separation` and `--method`, which change the analysis (0.22 to 0.53 s on
+a 4K picture, was 1.3 s before `detect_group` was reworked, the file decoded
+once and the pixels kept in integers). Analysing a reduced image instead was measured and left out: at half
 size, one wallpaper out of 17 got other colours and two others shifted
-sources, so the preview would not show what the build makes. Going further
-means compiling `detect_group`.
+sources, so the preview would not show what the build makes. A compiled
+`detect_group` would bring it to about 0.4 s, not under 0.2 s (above).

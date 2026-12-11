@@ -25,16 +25,23 @@ def open_image(path):
     return im
 
 
-def load_rgba(path):
-    """Image (path or PIL image) as float RGB plus alpha (0..255), or alpha=None
-    when fully opaque."""
+def load_u8(path):
+    """Image (path or PIL image) as 8-bit RGB plus alpha, or alpha=None when fully
+    opaque."""
     im = open_image(path)
     has_alpha = im.mode in ("RGBA", "LA", "PA") or "transparency" in im.info
-    arr = np.asarray(im.convert("RGBA"), dtype=np.float32)
+    arr = np.asarray(im.convert("RGBA"))
     alpha = arr[..., 3]
     if not has_alpha or alpha.min() >= 255:
         return arr[..., :3], None
     return arr[..., :3], alpha
+
+
+def load_rgba(path):
+    """Image (path or PIL image) as float RGB plus alpha (0..255), or alpha=None
+    when fully opaque."""
+    rgb, alpha = load_u8(path)
+    return rgb.astype(np.float32), None if alpha is None else alpha.astype(np.float32)
 
 
 # ------------------------------------------------------------ separation
@@ -90,27 +97,30 @@ def channel_min(d):
 
 def detect_group(paths, is_ui, params=DetectParams()):
     sample = [paths[int(i)] for i in np.linspace(0, len(paths) - 1, min(24, len(paths)))]
-    imgs = [load_rgba(f) for f in sample]
+    # 8-bit pixels and 16-bit differences: exact, and faster than float32
+    imgs = [load_u8(f) for f in sample]
     transparent = any(a is not None for _, a in imgs)
     h, w = imgs[0][0].shape[:2]
 
     if transparent:
-        bg = np.zeros(3, np.float32)
+        bg = np.zeros(3, np.int16)
     else:   # background = most common border colour
         border = np.concatenate([np.concatenate([im[0], im[-1], im[:, 0], im[:, -1]])
                                  for im, _ in imgs])
-        vals, counts = np.unique(border.astype(np.uint8), axis=0, return_counts=True)
-        bg = vals[counts.argmax()].astype(np.float32)
+        vals, counts = np.unique(border, axis=0, return_counts=True)
+        bg = vals[counts.argmax()].astype(np.int16)
 
     p = params
+    content_floor = int(np.floor(p.content))      # dd > content, dd being whole numbers
     # distance to the background: signed (brighter only) or both ways (p.darker)
     dist = (lambda d: np.maximum(channel_max(d), -channel_min(d))) if p.darker else channel_max
     ds, intens, content = [], [], np.zeros((h, w), bool)
     rng = np.random.default_rng(0)
     for im, a in imgs:
-        d = im - bg
+        d = im.astype(np.int16)
+        d -= bg
         dd = dist(d)
-        far = dd > p.content
+        far = dd > content_floor
         visible = far if a is None else a >= 128
         keep = far if a is None else visible & far
         dv, iv = d[keep], dd[keep]
@@ -126,11 +136,12 @@ def detect_group(paths, is_ui, params=DetectParams()):
     rows, cols = np.nonzero(content.any(1))[0], np.nonzero(content.any(0))[0]
     bbox = (cols[0], rows[0], cols[-1], rows[-1]) if len(cols) else (0, 0, w - 1, h - 1)
 
-    on = inten > p.content
-    thr = p.intensity * np.percentile(inten[on], 99) if on.any() else 255
+    # every pixel kept is farther than p.content from the background
+    thr = p.intensity * np.percentile(inten, 99) if len(inten) else 255
     sel = d[inten >= max(thr, p.floor)]
     if len(sel) > 400_000:
         sel = sel[np.random.default_rng(0).choice(len(sel), 400_000, replace=False)]
+    sel, bg = sel.astype(np.float32), bg.astype(np.float32)
     colors = {}
     if len(sel):
         # darker than the background: clustered apart, on the reversed distance
