@@ -181,8 +181,9 @@ megapixel picture, 0.6 s for a 4K one, *Analysing the image…* meanwhile. The p
 
 ### Parts and remapping a colour
 
-As soon as a source is chosen, the *Colours* card sums up the analysis in one
-line under the accent: the parts, how many source colours were found (and
+As soon as a source is chosen (at once for a target whose source may stay
+empty: the KDE splash by default, the Plymouth theme in use, Limine's menu),
+the *Colours* card sums up the analysis in one line under the accent: the parts, how many source colours were found (and
 added by `-m`), how many go to the accent (*2 parts: vector, images · 13
 colours found, 2 to the accent*). When nothing uses the accent (keys with no
 colour mapped to it, `lut`), the line says so with what would change that:

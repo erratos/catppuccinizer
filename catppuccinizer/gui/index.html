@@ -990,7 +990,7 @@ function renderSummary() {
   const r = colourResult(), t = cur(), open = colourEditOpen();
   const edit = S.all ? "" : h("a", { href: "#", class: "edit", onclick: (e) => { e.preventDefault(); toggleColourEdit(); } }, open ? "Hide" : "Edit");
   if (S.colourLoading === analysisKey()) return box.replaceChildren(h("span", { class: "hint", style: { margin: 0 } }, "Analysing the source…"), edit);
-  if (!r) return box.replaceChildren(h("span", { class: "hint", style: { margin: 0 } }, sourceChosen() ? "" : "The colours of the source show once it is chosen."), edit);
+  if (!r) return box.replaceChildren(h("span", { class: "hint", style: { margin: 0 } }, sourceReady() ? "" : "The colours of the source show once it is chosen."), edit);
   if (r.error) return box.replaceChildren(h("span", { class: "err", style: { margin: 0 } }, "⚠ ", r.error), edit);
   const p = pal(uiFlavor()), rows = mapRows();
   const remap = r.items.filter((it) => it.remap);
@@ -1054,11 +1054,14 @@ const analysisKey = () => S.target + " " + JSON.stringify(analysisValues()) + ($
 // answer, shown until the source or an analysed option changes, then asked again
 const colourResult = () => S.colourCache.get(analysisKey()) ?? (S.colourError?.key === analysisKey() ? S.colourError.r : undefined);
 const sourceChosen = () => cur().options.some((o) => o.role === "source" && vals()[o.dest] !== undefined);
+// what the analysis can run on: a source chosen, or one the target may leave empty (the
+// theme in use, KDE's default splash, Limine's menu without a wallpaper)
+const sourceReady = () => sourceChosen() || cur().options.filter((o) => o.role === "source").every((o) => !o.required);
 let colourTimer = null;
 function scheduleColours(force = false) {
   clearTimeout(colourTimer);
   if (!cur().has_colours) return;
-  if (force || (sourceChosen() && !colourResult())) colourTimer = setTimeout(analyseColours, force ? 0 : 500);
+  if (force || (sourceReady() && !colourResult())) colourTimer = setTimeout(analyseColours, force ? 0 : 500);
   else renderColours();
 }
 async function analyseColours() {
@@ -1091,7 +1094,7 @@ function renderColours() {
     h("p", { class: "hint", style: { marginTop: 0 } }, "What the result is made of, found before any run: each part, what changes it, its own accent if you want one, and the colours -m can change (click one to remap it).")];
   let body;
   if (loading) body = h("p", { class: "hint" }, "Analysing the source…");
-  else if (!r) body = h("p", { class: "hint" }, sourceChosen() ? "" : "Choose a source to see its colours (or click Analyse for the default one).");
+  else if (!r) body = h("p", { class: "hint" }, sourceReady() ? "" : "Choose a source to see its colours.");
   else if (r.error) body = h("div", { class: "err" }, "⚠ ", r.error);
   else {
     const item = (it) => h("div", { class: "colitem" },
