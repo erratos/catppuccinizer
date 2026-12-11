@@ -259,7 +259,12 @@ archive is the same, removed after 30 days unused), and `theme_in(arg, marker,
 what)` gives its one theme folder, `None` when `arg` is not an archive, or
 stops with the folders to give instead when it holds several. A target that
 takes a theme folder calls it first in its lookup (`declarative`, Plymouth,
-KSplash: a TOML target gets it for free). `image_files(base, exts)` is the
+KSplash: a TOML target gets it for free), and sets `Target.marker` (the same
+glob) so that the GUI can look into an archive chosen in its file browser
+(`/api/archive`: the archive itself when it gives one theme, else the folder
+it is unpacked into, opened in the browser to choose there). The wallpaper
+targets and Limine's `--wallpaper` take an archive of one image or package
+(`core.wallpapers.given_image()`). `image_files(base, exts)` is the
 images of a folder, a KDE wallpaper package (`contents/images/`) giving only
 its largest; `core.naming.source_names()` names such an image after its
 package.

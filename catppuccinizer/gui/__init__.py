@@ -42,11 +42,12 @@ from PIL import Image
 from .. import __version__
 from ..cli import GUI_PORT as PORT, GUI_PORT_HELP
 from ..core.palette import ACCENTS, FLAVOR_TITLES, FLAVORS, PALETTES, TARGETS
-from ..core.archives import ArchiveError
+from ..core.archives import ArchiveError, is_archive, theme_dirs
 from ..core.online import NetworkError, prune_downloads, thumbnail as online_thumbnail
 from ..core.paths import cache_dir, prune, user_dir, user_home
 from ..core.options import STEPS, active, analysis, image_file
 from ..core.recolor import NO_ACCENT_METHODS
+from ..core.sources import image_files, is_archive_file, unpacked
 from ..core.target import discover
 from . import live
 
@@ -495,6 +496,38 @@ class App:
             return {"error": f"{Path(path).name}: {e}"}
         return {**r, "path": path, "images": images, "version": version(Path(path))}
 
+    def archive(self, body):
+        """What an archive chosen for a source holds (body: target, dest, path): its
+        own path when it gives one theme folder (target.marker) or one image, or
+        for a source of several images; else the folder it is unpacked into, for
+        the page to choose from ({"root", "count", "what"})."""
+        t = self.targets.get(body.get("target"))
+        o = next((o for o in self.options.get(body.get("target"), ())
+                  if o["dest"] == body.get("dest") and o["role"] == "source"
+                  and o["accept"] in ("dir", "image", "images")), None)
+        path = str(body.get("path") or "")
+        if t is None or o is None:
+            return {"error": "unknown target or source"}
+        if not (os.path.isabs(path) and "\0" not in path and is_archive_file(path)
+                and not any(Path(path).resolve().is_relative_to(d) for d in SYSTEM_FS)):
+            return {"error": f"not an archive: {path}"}
+        if o["accept"] == "dir" and not t.marker:
+            return {"error": f"{t.name} takes a folder, not an archive"}
+        try:
+            root = unpacked(path)
+        except SystemExit as e:
+            return {"error": str(e)}
+        if o["accept"] == "dir":
+            found, what = theme_dirs(root, t.marker), "themes"
+        else:
+            found, what = image_files(root, IMAGE_EXTS), "images"
+        if not found:
+            return {"error": f"{Path(path).name}: no {'theme' if what == 'themes' else 'image'} in it"}
+        if len(found) == 1 or o["accept"] == "images":
+            return {"paths": [path]}
+        return {"root": str(found[0].parent if what == "images" and len(set(f.parent for f in found)) == 1
+                            else root), "count": len(found), "what": what}
+
     def busy(self):
         with self.lock:
             return any(j.code is None and j.proc for j in self.jobs.values())
@@ -513,7 +546,12 @@ def live_images(a, sources):
         v = getattr(a, o["dest"], None)
         for p in (v if isinstance(v, list) else [v] if v else []):
             p = Path(p).expanduser().absolute()
-            files = sorted(f for f in p.rglob("*") if f.suffix.lower() in live.EXTS) if p.is_dir() else [p]
+            try:                         # an archive: unpacked once (core.sources)
+                base = unpacked(p) if is_archive_file(p) else p
+            except SystemExit:
+                continue
+            # a KDE wallpaper package: its largest image only
+            files = image_files(base, live.EXTS) if base.is_dir() else [p]
             for f in files:
                 if f.suffix.lower() in live.EXTS and servable(str(f)) and str(f) not in out:
                     out.append(str(f))
@@ -546,7 +584,10 @@ def listing_output(argv, sudo=False):
         return None, "unreadable analysis output"
 
 
-def listing(path, show_hidden=False):
+def listing(path, show_hidden=False, marker=None):
+    """The entries of the folder at path for the file browser: "theme" marks a
+    theme folder (marker: the target's, else a Plymouth or splash screen one),
+    "archive" an archive a source may be given as."""
     p = Path(path or Path.home()).expanduser()
     if p.is_file():
         p = p.parent
@@ -567,7 +608,9 @@ def listing(path, show_hidden=False):
         ext = f.suffix.lower()
         entries.append({"name": f.name, "path": str(f), "dir": is_dir,
                         "image": not is_dir and ext in IMAGE_EXTS,
-                        "theme": is_dir and (any(f.glob("*.plymouth"))
+                        "archive": not is_dir and is_archive(f.name),
+                        "theme": is_dir and (any(f.glob(marker)) if marker else
+                                             any(f.glob("*.plymouth"))
                                              or (f / "contents/splash/Splash.qml").exists())})
     entries.sort(key=lambda e: (not e["dir"], e["name"].lower()))
     return {"path": str(p), "parent": str(p.parent), "entries": entries[:3000]}
@@ -695,8 +738,10 @@ def make_handler(app):
             if u.path == "/api/ping":
                 return self.send(200, {"ok": True, "busy": app.busy()})
             if u.path == "/api/ls":
+                t = app.targets.get((q.get("target") or [""])[0])
                 return self.send(200, listing((q.get("path") or [""])[0],
-                                              (q.get("hidden") or ["0"])[0] == "1"))
+                                              (q.get("hidden") or ["0"])[0] == "1",
+                                              t.marker if t else None))
             if u.path == "/api/locations":
                 name = (q.get("target") or [""])[0]
                 t = app.targets.get(name)
@@ -799,6 +844,8 @@ def make_handler(app):
                 return self.send(200, app.names(data))
             if u.path == "/api/live":
                 return self.send(200, app.live(data))
+            if u.path == "/api/archive":            # what an archive chosen as a source holds
+                return self.send(200, app.archive(data))
             if u.path == "/api/online/fetch":       # download an item into the cache
                 src = app.online_source({k: [v] for k, v in data.items() if isinstance(v, str)})
                 if src is None:

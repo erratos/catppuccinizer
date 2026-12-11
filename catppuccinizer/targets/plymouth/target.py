@@ -41,6 +41,7 @@ from ...core.system import System, config_text, get_ini, set_ini, source_file, w
 from ...core.target import Target
 
 HERE = Path(__file__).resolve().parent
+MARKER = "*.plymouth"                         # what makes a folder a Plymouth theme
 SCRIPTS = HERE / "scripts"
 
 INSTALL_DIR = "/usr/share/plymouth/themes"
@@ -51,6 +52,7 @@ HOLD_DROPIN = Path("/etc/systemd/system/plymouth-quit.service.d/catppuccinizer.c
 
 class PlymouthTarget(Target):
     name = "plymouth"
+    marker = MARKER
     help = "recolour Plymouth themes (installed ones, or theme folders)"
     touches = "/usr/share/plymouth/themes, the default boot splash and the initramfs"
     tips = [
@@ -518,7 +520,7 @@ def installed_themes():
 def find_theme(arg):
     """Folder of a theme given as a folder, as an archive, or as the name of an
     installed theme (/usr/share/plymouth/themes/<name>)."""
-    if (d := theme_in(arg, "*.plymouth", "Plymouth theme")):
+    if (d := theme_in(arg, MARKER, "Plymouth theme")):
         return d
     p = Path(arg).expanduser()
     if p.is_dir():

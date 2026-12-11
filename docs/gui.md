@@ -47,7 +47,11 @@ System tab* once Build has run (until the form changes).
      system uses now marked *in use*; a section that cannot be read (an ESP
      only root can read) says why, the others are still there;
    - *Browse files…* / *Browse folders…*: any file or folder (your Pictures and
-     Downloads folders are in its places); images can also be dropped on the
+     Downloads folders are in its places), or an archive (`.zip`, `.tar.*`,
+     marked *archive*) as it was downloaded: it is unpacked once into
+     `~/.cache/catppuccinizer/archives/`. An archive of one theme (or one
+     image) fills the field as it is; one holding several opens the browser
+     where it is unpacked, to choose there. Images can also be dropped on the
      page;
    - *Other sources…*: more on the web. Some sources are browsed right in the
      panel (*online sources*: Wallhaven, Gnome-look, the KDE Store,
@@ -56,8 +60,8 @@ System tab* once Build has run (until the form changes).
      unpacks an archive and fills the field (one or more for a source that
      takes several). An item with several files (variants) first lists them;
      an archive holding several themes lists them too. The others are web pages, opened in your browser:
-     download there, extract an archive, then choose what you downloaded with
-     *Browse…*.
+     download there, then choose what you downloaded (an archive as it is)
+     with *Browse…*.
 
    What each target offers:
    - images: the wallpapers installed in `/usr/share/wallpapers`,

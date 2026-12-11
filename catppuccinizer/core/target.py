@@ -43,6 +43,8 @@ class Target:
     touches = None             # what the system steps change, in a few words, for the GUI's
                                # System tab ("the boot partition (ESP) and limine.conf")
     root_refused = None        # why it may not run as root (a user's TOML target), or None
+    marker = None              # a source that is a theme folder: a file every theme folder
+                               # has, a glob ("*.plymouth"): finds them in an archive (GUI)
 
     def options(self):
         """The target's own options, as core.options.Option (scope "target"), plus

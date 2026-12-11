@@ -44,6 +44,7 @@ from ..core.sources import WALLPAPER_LINKS, item, section, wallpaper_sections
 from ..core.system import config_text, get_variable, place, read_text, unquote, which
 from ..core.target import Target
 from ..core.textscreen import TextScreen
+from ..core.wallpapers import given_image
 
 BEGIN = "# >>> catppuccinizer"
 END = "# <<< catppuccinizer"
@@ -165,8 +166,9 @@ SETTINGS_OPTIONS = [
 OPTIONS = [
     Option("--wallpaper", label="Wallpaper", type=Path, metavar="IMAGE", accept="image", source=True,
            empty=MENU_ONLY,
-           help="image to recolour and use as the Limine wallpaper, or 'current' for the "
-                "one limine.conf sets (empty: only the menu colours change)"),
+           help="image (or KDE wallpaper package, or archive of one) to recolour and use as the "
+                "Limine wallpaper, or 'current' for the one limine.conf sets (empty: only the "
+                "menu colours change)"),
     # how the wallpaper is recoloured and shown: only when there is one to recolour
     *recolor.method_options(needs=WALLPAPER),
     Option("--style", label="Wallpaper style", choices=["stretched", "centered", "tiled"], needs=WALLPAPER, level="tune",
@@ -218,8 +220,10 @@ def check_args(a):
     if (a.install or a.apply) and (len(a.flavor) > 1 or not single(a, PARTS)):
         raise SystemExit("--install / --apply need a single flavour and a single accent "
                          "(-f FLAVOR -a ACCENT)")
-    if a.wallpaper and not is_current(a) and not a.wallpaper.is_file():
-        raise SystemExit(f"Not found: {a.wallpaper}")
+    if a.wallpaper and not is_current(a):
+        a.wallpaper = given_image(a.wallpaper.expanduser())
+        if not a.wallpaper.is_file():
+            raise SystemExit(f"Not found: {a.wallpaper}")
 
 
 def is_current(a):

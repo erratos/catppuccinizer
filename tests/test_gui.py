@@ -458,3 +458,72 @@ class Runs(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Archives(unittest.TestCase):
+    """An archive chosen in the file browser: shown as one, and what it holds read
+    by the server (/api/archive) and the live preview."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.app = App()
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="catppuccinizer-test-"))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        env = mock.patch.dict(os.environ, {"CATPPUCCINIZER_CACHE": str(self.tmp / "cache")})
+        env.start()
+        self.addCleanup(env.stop)
+
+    def zip(self, name, files):
+        """self.tmp/name, a .zip of files: {name in the archive: bytes or a PIL image}."""
+        import zipfile
+        with zipfile.ZipFile(self.tmp / name, "w") as z:
+            for n, data in files.items():
+                if isinstance(data, Image.Image):
+                    buf = io.BytesIO()
+                    data.save(buf, "PNG")
+                    data = buf.getvalue()
+                z.writestr(n, data)
+        return str(self.tmp / name)
+
+    def test_listing(self):
+        one = self.zip("one.zip", {"a/theme.txt": b"x"})
+        (self.tmp / "grub-theme").mkdir()
+        (self.tmp / "grub-theme/theme.txt").write_text("x")
+        entries = {e["name"]: e for e in gui.listing(str(self.tmp), marker="theme.txt")["entries"]}
+        self.assertTrue(entries["one.zip"]["archive"])
+        self.assertTrue(entries["grub-theme"]["theme"])               # the target's marker
+        self.assertFalse(gui.listing(str(self.tmp))["entries"][0]["theme"])    # without it
+        self.assertTrue(Path(one).is_file())
+
+    def test_what_it_holds(self):
+        img = Image.new("RGB", (8, 8), (30, 30, 46))
+        one = self.zip("one.zip", {"glow/glow.plymouth": b"x"})
+        two = self.zip("two.zip", {"a/a.plymouth": b"x", "b/b.plymouth": b"x"})
+        ask = lambda target, dest, path: self.app.archive({"target": target, "dest": dest, "path": path})  # noqa: E731
+        self.assertEqual(ask("plymouth", "themes", one), {"paths": [one]})          # the archive itself
+        r = ask("plymouth", "themes", two)
+        self.assertEqual((r["count"], r["what"], Path(r["root"]).name), (2, "themes", "two"))
+        self.assertIn("no theme", ask("ksplash", "theme", one)["error"])
+        walls = self.zip("walls.zip", {"Pack/contents/images/1920x1080.png": img,
+                                       "Pack/contents/images/3840x2160.png": img, "sky.png": img})
+        self.assertEqual(ask("image", "images", walls), {"paths": [walls]})        # any number of images
+        r = ask("wallpaper", "image", walls)                       # one image: the package's, and sky
+        self.assertEqual((r["count"], r["what"]), (2, "images"))
+        self.assertEqual(ask("wallpaper", "image", self.zip("p.zip", {"Pack/contents/images/1.png": img})),
+                         {"paths": [str(self.tmp / "p.zip")]})
+        for bad in ("relative.zip", str(self.tmp / "missing.zip"), "/proc/x.zip", str(self.tmp)):
+            self.assertIn("not an archive", ask("plymouth", "themes", bad)["error"], bad)
+        self.assertIn("unknown", ask("plymouth", "out", one)["error"])               # not a source
+        (self.tmp / "bad.zip").write_bytes(b"no")
+        self.assertIn("bad.zip", ask("plymouth", "themes", str(self.tmp / "bad.zip"))["error"])
+
+    def test_live_images(self):
+        img = Image.new("RGB", (8, 8), (30, 30, 46))
+        walls = self.zip("walls.zip", {"Pack/contents/images/1920x1080.png": img,
+                                       "Pack/contents/images/3840x2160.png": img, "sky.png": img})
+        from types import SimpleNamespace
+        found = gui.live_images(SimpleNamespace(images=[walls]), [{"dest": "images"}])
+        self.assertEqual([Path(f).relative_to(self.tmp / "cache/archives").parts[1:] for f in found],
+                         [("walls", "Pack", "contents", "images", "3840x2160.png"), ("walls", "sky.png")])

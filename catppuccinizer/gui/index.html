@@ -546,6 +546,9 @@ const fileURL = (p, v = 0) => `/api/file?path=${encodeURIComponent(p)}&v=${v}&t=
 const baseName = (p) => String(p).replace(/\/+$/, "").split("/").pop() || p;
 const tidy = (p) => S.schema && String(p).startsWith(S.schema.home + "/") ? "~" + String(p).slice(S.schema.home.length) : String(p);
 const isImage = (p) => /\.(png|jpe?g|webp|bmp|gif|qoi|svgz?)$/i.test(p);
+const isArchive = (p) => /\.(zip|tar|tar\.gz|tgz|tar\.bz2|tbz2|tar\.xz|txz)$/i.test(p);
+// a path's name as shown: a KDE wallpaper package's image by its package (Next, not 3840x2160.png)
+const pathLabel = (p) => { const m = p.match(/([^/]+)\/contents\/images\/[^/]+$/); return m ? m[1] : p.split("/").pop(); };
 function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 1800); }
 const store = {
   get(k, d) { try { const v = localStorage.getItem("catppuccinizer." + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
@@ -847,9 +850,9 @@ function sourceField(o) {
   const draw = () => {
     const list = V();
     const items = h("div", { class: "items" }, list.map((p, i) => {
-      const img = isImage(p) || takesImages(o);
-      const im = h("div", { class: "im" }, img ? "" : (p.includes("/") ? "📁" : "🎨"));
-      if (p.includes("/")) im.style.backgroundImage = `url("${thumb(p, 320)}")`;
+      const arc = isArchive(p), img = !arc && (isImage(p) || takesImages(o));
+      const im = h("div", { class: "im" }, img ? "" : arc ? "📦" : (p.includes("/") ? "📁" : "🎨"));
+      if (p.includes("/") && !arc) im.style.backgroundImage = `url("${thumb(p, 320)}")`;
       return h("div", { class: "item", title: p }, im, h("div", { class: "cap" }, h("bdi", {}, tidy(p))),
         h("button", { class: "x", title: "Remove", onclick: () => { const l = V(); l.splice(i, 1); setVal(o.dest, o.multiple ? l : l[0], true); } }, "×"));
     }));
@@ -859,12 +862,28 @@ function sourceField(o) {
       else setVal(o.dest, paths[0], true);
     };
     const accept = browseAccept(o, "dir");
+    // an archive chosen in the file browser: kept as it is when it gives one theme (one
+    // image; any number for a source of several images), else the browser opens where
+    // it is unpacked, to choose there
+    const browsed = async (paths) => {
+      const out = [];
+      for (const p of paths) {
+        if (!isArchive(p)) { out.push(p); continue; }
+        const r = await api("/api/archive", { target: t.name, dest: o.dest, path: p });
+        if (r.error) { toast(r.error); continue; }
+        if (r.paths) { out.push(...r.paths); continue; }
+        const what = r.what === "themes" ? (o.multiple ? "one or more themes" : "a theme") : "an image";
+        out.push(...await browse({ accept, multiple: o.multiple, start: r.root,
+          hint: `${pathLabel(p)} holds ${r.count} ${r.what}, unpacked here: choose ${what}.` }));
+      }
+      add(out);
+    };
     const manual = h("input", { type: "text", class: "grow mono", placeholder: o.multiple ? "Type a path or a name, then Enter" : "Path or name", spellcheck: "false",
       onkeydown: (e) => { if (e.key === "Enter" && e.target.value.trim()) { add([e.target.value.trim()]); } } });
     const buttons = h("div", { class: "row" },
       // the three ways to a source: what this computer has, the file browser, the web
       t.has_locations ? h("button", { class: "btn primary", onclick: () => openLocations(o, add) }, "System locations…") : null,
-      h("button", { class: "btn", onclick: async () => add(await browse({ accept, multiple: o.multiple, start: V()[0] })) },
+      h("button", { class: "btn", onclick: async () => browsed(await browse({ accept, multiple: o.multiple, start: V()[0], archives: true })) },
         accept === "dir" ? "Browse folders…" : "Browse files…"),
       t.links.length || t.online.length ? h("button", { class: "btn", onclick: () => openOthers(o, add) }, "Other sources…") : null,
       manual);
@@ -1904,34 +1923,38 @@ function pickColour(e) {
 
 // ------------------------------------------------------------ file browser
 let fb = null;
-function browse({ accept = "any", multiple = false, start = null } = {}) {
+// archives: an archive may be chosen (a source: sourceField reads what it holds)
+function browse({ accept = "any", multiple = false, start = null, hint = "", archives = false } = {}) {
   return new Promise((resolve) => {
-    fb = { accept, multiple, sel: new Set(), resolve, path: start || store.get("lastdir", S.schema.home) };
+    fb = { accept, multiple, archives, sel: new Set(), resolve, path: start || store.get("lastdir", S.schema.home) };
     $("fbfolder").classList.toggle("hidden", accept === "image" || accept === "file");
     $("fbok").classList.toggle("hidden", accept === "dir");
-    $("fbhint").textContent = accept === "dir" ? "Open a folder, then “Use this folder”." :
-      multiple ? "Click files to select them (folders: “Use this folder” adds the whole folder)." : "Click a file to select it.";
+    $("fbhint").textContent = hint || (accept === "dir" ? `Open a folder, then “Use this folder”${archives ? ", or click an archive" : ""}.` :
+      multiple ? "Click files to select them (folders: “Use this folder” adds the whole folder)." : "Click a file to select it.");
     $("fbplaces").replaceChildren(...S.schema.places.map((p) => h("button", { onclick: () => fbLoad(p.path) }, p.label)));
     $("browser").showModal();
     fbLoad(fb.path);
   });
 }
 async function fbLoad(path) {
-  const r = await api(`/api/ls?path=${encodeURIComponent(path)}&hidden=${$("fbhidden").checked ? 1 : 0}`);
+  const r = await api(`/api/ls?path=${encodeURIComponent(path)}&hidden=${$("fbhidden").checked ? 1 : 0}&target=${encodeURIComponent(cur().name)}`);
   fb.path = r.path; $("fbpath").value = r.path; fb.parent = r.parent; store.set("lastdir", r.path);
   const list = $("fblist");
   if (r.error) { list.replaceChildren(h("div", { class: "empty" }, r.error)); return; }
   if (!r.entries.length) { list.replaceChildren(h("div", { class: "empty" }, "Empty folder")); return; }
   list.replaceChildren(...r.entries.map((e) => {
-    const usable = e.dir || (fb.accept === "dir" ? false : fb.accept === "file" || fb.accept === "any" ? true : e.image);
-    const ic = h("div", { class: "ic" }, e.dir ? "📁" : (e.image ? "" : "📄"));
+    // an archive stands for what it holds (a theme folder, images): the page asks the server
+    const arc = e.archive && fb.archives;
+    const usable = e.dir || arc || (fb.accept === "dir" ? false : fb.accept === "file" || fb.accept === "any" ? true : e.image);
+    const ic = h("div", { class: "ic" }, e.dir ? "📁" : arc ? "📦" : (e.image ? "" : "📄"));
     if (e.image) { ic.style.backgroundImage = `url("${thumb(e.path, 64)}")`; }
     const row = h("div", { class: "fentry" + (fb.sel.has(e.path) ? " sel" : "") + (usable ? "" : " dim"), title: e.path },
-      ic, h("span", { class: "nm" }, e.name), e.theme ? h("span", { class: "tag" }, "theme") : null,
+      ic, h("span", { class: "nm" }, e.name), e.theme ? h("span", { class: "tag" }, "theme") : arc ? h("span", { class: "tag" }, "archive") : null,
       e.dir && (e.theme || fb.accept !== "image") ? h("button", { class: "btn small", onclick: (ev) => { ev.stopPropagation(); fbDone([e.path]); } }, "Use") : null);
     row.addEventListener("click", () => {
       if (e.dir) return fbLoad(e.path);
       if (!usable) return;
+      if (arc && fb.accept === "dir") return fbDone([e.path]);     // no “Select” button for folders
       if (!fb.multiple) return fbDone([e.path]);
       fb.sel.has(e.path) ? fb.sel.delete(e.path) : fb.sel.add(e.path);
       row.classList.toggle("sel");
@@ -2034,8 +2057,9 @@ function onlineBlock(t, src, o, add) {
     b.classList.remove("busy"); note.textContent = was;
     if (r.error) return toast(r.error);
     if (r.paths.length === 1) return use(r.paths, b);
-    choose(`This archive holds ${r.paths.length} themes: choose ${o.multiple ? "one or more" : "one"}.`,
-      r.paths.map((p) => ({ label: p.split("/").pop(), note: tidy(p), run: (b2) => use([p], b2) })));
+    const what = src.accept === "dir" ? "themes" : "wallpapers";
+    choose(`This archive holds ${r.paths.length} ${what}: choose ${o.multiple ? "one or more" : "one"}.`,
+      r.paths.map((p) => ({ label: pathLabel(p), note: tidy(p), run: (b2) => use([p], b2) })));
   }
   const tile = (it) => {
     const img = it.thumb ? h("img", { src: otherUrl("/api/online/thumb", { url: it.thumb, s: 240 }), loading: "lazy", alt: "" }) : null;
@@ -2084,7 +2108,7 @@ function openOthers(o, add) {
     h("button", { type: "button", "data-name": src.name, onclick: () => show(src) }, src.title)) : []);
   $("othlist").replaceChildren(...(t.online.length > 1 ? [tabs] : []), slot, ...(links ? [links] : []));
   if (t.online.length) show(t.online[0]);
-  $("othhint").textContent = t.links.length ? `Web pages: download there (extract an archive first), then choose it with “${browseAccept(o, "dir") === "dir" ? "Browse folders…" : "Browse files…"}”: your Downloads folder is in its places.` + (takesImages(o) ? " Or drag it onto “Drop images here”." : "") : "";
+  $("othhint").textContent = t.links.length ? `Web pages: download there, then choose it (an archive as it is) with “${browseAccept(o, "dir") === "dir" ? "Browse folders…" : "Browse files…"}”: your Downloads folder is in its places.` + (takesImages(o) ? " Or drag it onto “Drop images here”." : "") : "";
   $("others").showModal();
 }
 $("othclose").onclick = () => $("others").close();
