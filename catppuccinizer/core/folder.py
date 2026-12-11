@@ -20,11 +20,8 @@ animation part GIFs and animated WebPs. Links out of the folder are left out
 """
 import fnmatch
 import shutil
-import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
-
-from PIL import Image
 
 from . import recolor
 from .detect import detect_group, detect_params
@@ -139,9 +136,7 @@ def picture(f, part, a, name=None, verbose=True):
     """Analyse one image or animation of a part (name: how to print it)."""
     if is_animated(f):
         n, durations, loop = anim_info(f)
-        with tempfile.TemporaryDirectory(prefix="catppuccinize-") as tmp:
-            grp = detect_group(anim_sample(f, n, Path(tmp)), is_ui=False,
-                               params=detect_params(a.separation))
+        grp = detect_group(anim_sample(f, n), is_ui=False, params=detect_params(a.separation))
         apply_maps({"groups": {"image": grp}}, a.map, strict=False)
         pic, what = Picture(part, "anim", grp, (n, durations, loop)), f"{n} frames"
     else:
@@ -220,7 +215,7 @@ def preview_still(fold, flavor, accents, a, dst, prefer=None):
     if prefer is None and not anims:
         if not stills:
             raise SystemExit("--preview: no image to show")
-        prefer = max(stills, key=lambda f: Image.open(f).size[0] * Image.open(f).size[1])
+        prefer = max(stills, key=recolor.pixels)
     dst.parent.mkdir(parents=True, exist_ok=True)
     if prefer is not None:
         p = fold.pictures[prefer]

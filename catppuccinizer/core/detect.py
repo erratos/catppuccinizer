@@ -11,16 +11,26 @@ from .palette import AUTO_HUE_TARGETS, colour_name, hex2rgb, hue_dist, hue_of, r
 UI_GROUP = "ui"
 
 
+def open_image(path):
+    """An image file decoded (its first frame), the file closed; a PIL image is
+    returned as it is. Decode once, then give the image to the analysis and the
+    rendering rather than its path."""
+    if isinstance(path, Image.Image):
+        return path
+    try:
+        with Image.open(path) as im:
+            im.load()
+    except (ValueError, SyntaxError) as e:      # a broken header: PIL is not consistent
+        raise OSError(f"cannot read image file '{path}' ({e})") from e
+    return im
+
+
 def load_rgba(path):
     """Image (path or PIL image) as float RGB plus alpha (0..255), or alpha=None
     when fully opaque."""
-    try:
-        im = path if isinstance(path, Image.Image) else Image.open(path)
-        has_alpha = im.mode in ("RGBA", "LA", "PA") or "transparency" in im.info
-        im = im.convert("RGBA")
-    except (ValueError, SyntaxError) as e:      # a broken header: PIL is not consistent
-        raise OSError(f"cannot read image file '{path}' ({e})") from e
-    arr = np.asarray(im, dtype=np.float32)
+    im = open_image(path)
+    has_alpha = im.mode in ("RGBA", "LA", "PA") or "transparency" in im.info
+    arr = np.asarray(im.convert("RGBA"), dtype=np.float32)
     alpha = arr[..., 3]
     if not has_alpha or alpha.min() >= 255:
         return arr[..., :3], None

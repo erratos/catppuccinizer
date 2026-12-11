@@ -471,7 +471,7 @@ def preview(a, esp, theme, src, im, method, grp, dst):
     current = global_values(conf_text, "wallpaper") if conf_text else []
     if wall is None and current:
         with contextlib.suppress(SystemExit, OSError):
-            wall = Image.open(resolve_on_esp(current[0], esp))
+            wall = recolor.open_image(resolve_on_esp(current[0], esp))
     flv, acc, style = theme
     style = style or next(iter(global_values(conf_text or "", "wallpaper_style")), None)
     lines = theme_lines(flv, acc, ["preview"] if src else [], style,
@@ -479,7 +479,7 @@ def preview(a, esp, theme, src, im, method, grp, dst):
     screen = menu_screen(lines, conf_text or SAMPLE_CONF, wall)
     panels = [screen]
     if src is not None:
-        panels.insert(0, Image.open(src).convert("RGB").resize(screen.size))
+        panels.insert(0, recolor.open_image(src).convert("RGB").resize(screen.size))
         if grp is not None and method == "keys":
             sep, legend = recolor.separation_image(src, grp)
             panels.append(recolor.draw_legend(sep.resize(screen.size), legend))

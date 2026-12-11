@@ -70,18 +70,19 @@ tests/
 | `recolor.recolor_image(path, bg, keys, targets, base)` / `keys_plan(grp, flavor, accent)` | keys method on one image (alpha kept); the `bg, keys, targets, base` of a detected group for a flavour and an accent |
 | `recolor.run_jobs(jobs)` / `render_job(job)` | `render()` + save of many images, `(src, dst, method, grp, flavor, accent, a)` each, in worker processes when there are more than 8 (as many as `recolor.workers()` allows: [Performances](#performances)) |
 | `recolor.plan(path, args, memo=None)` / `render(...)` / `save_image(...)` | one image, method chosen automatically (keys or LUT); `memo`: a dict the caller keeps for the file, where the analysis (per `--separation`) and the dominant hue are kept for the next call (the GUI's live preview); `render` also takes a PIL image |
+| `detect.open_image(path)` / `recolor.analyse(im, separation)` / `fit_error(im, grp)` / `sharpness(im)` / `dominant_hue(im)` | an image file decoded once, its file closed (a PIL image is returned as it is); the analysis takes that image, not a path, so a file is read once and an animation's frames are analysed as they are |
 | `options.Option(...)` / `options.defaults(opts, **values)` | declare an option ([below](#options)); a namespace of defaults for scripts |
 | `recolor.method_options(methods=None, help=None, needs=None, keys_always=False)` | `--method`, `--separation`, `--auto-fit` (with `auto`), `--keep-lum`, `--smooth`, `--chroma`, `--dark-fade`, `--lutgen-*` (only the given methods; `keys_always`: `--separation` matters whatever `--method`, for a target that also recolours with keys on its own) |
 | `recolor.SEPARATION` / `side_by_side(src, im, out, grp)` / `separation_image(path, grp)` | the `--separation` option (Plymouth adds it alone); a before/after preview, with a keys group the separation panel |
 | `textscreen.TextScreen(size, background, foreground, wallpaper, margin, gradient, scale)` / `console_font()` | a text screen as a boot loader draws it (Limine's terminal: margin, fade, see-through background), in the system's VGA console font: `put(col, row, text, fg, bg)`, `image()` |
 | `options.PREVIEW_ANIMATION` / `options.previewing(args)` / `recolor.preview_animation(pairs, n, out, duration)` | `--preview-animation` (added by the targets whose result moves); whether a preview is asked for (the command line then keeps the first flavour and accent and runs no step); (before, after) frames as an animated WebP |
-| `recolor.LUT_METHODS` / `NO_ACCENT_METHODS` / `lut_for(method, flavor, args, n, accent, hue)` | the LUT methods (no source colours), those without accent (all but `lut-accent`), and their cube (`lut-accent`: the accent given to `dominant_hue(path)`) |
+| `recolor.LUT_METHODS` / `NO_ACCENT_METHODS` / `lut_for(method, flavor, args, n, accent, hue)` | the LUT methods (no source colours), those without accent (all but `lut-accent`), and their cube (`lut-accent`: the accent given to `dominant_hue(im)`) |
 | `recolor.accent_ignored_reason(method, grp)` | why the accent has no effect on an image, or None |
 | `clut.apply_cube` / `resample` / `read_hald` / `write_hald` / `write_cube` | 3D LUT application and files |
 | `formats.collect_text_colours(files, syntax)` / `recolour_text_file(f, lookup, syntax)` | colours inside text files, written as `qml`, `svg` or `hex` (`"#rrggbb"` strings: GRUB's `theme.txt`); `syntax_of(path)` from the extension |
 | `folder.Part(name, kind, files)` / `analyse(root, parts, a)` / `results(a, fold, parts)` / `colours(fold)` / `write(fold, flavor, accents, a, out_of, done)` / `preview_still` / `preview_moving` | a theme folder recoloured as a whole ([below](#theme-folders)) |
 | `mapping.text_colours(files, maps, strict, group)` / `text_lookup(colors, flavor, accent)` | the colours of text files mapped to roles, after `-m`; their `{#source: #new}` for a flavour and accent |
-| `formats.is_animated(f)` / `anim_info` / `anim_frames` / `anim_sample` / `save_animation(...)` | animated GIF and WebP, streamed frame by frame |
+| `formats.is_animated(f)` / `anim_info` / `anim_frames` / `anim_sample` / `save_animation(...)` | animated GIF and WebP, streamed frame by frame; `anim_sample`: 24 evenly spaced frames (RGBA images) for the detection |
 | `recolor.recolor_frames(frames, ...)` | keys method over a stream of frames, in parallel |
 | `paths.cache_dir()` / `give_back(path)` | where to store things (the invoking user's home under sudo), sudo ownership |
 | `paths.state_file(target, system)` | where a step keeps what `restore` needs (the theme in use before…) |
@@ -707,8 +708,11 @@ The three slowest points, in order:
 2. **`clut.apply_cube`**: trilinear interpolation in numpy, ~0.2 s per
    megapixel; it dominates `lut` / `lutgen` on large wallpapers.
 3. **Analysis of a large image** (`detect_group`, `fit_error`, `sharpness`):
-   about 0.6 s and 500 MB for a 4K picture, as `detect_group` works on the full
-   resolution in float32: about ten passes over the pixels of 30 to 90 ms each
+   about 0.5 s and 500 MB for a 4K picture: decoding the file 90 ms (once:
+   `fit_error` and `sharpness` reduce the decoded image, they no longer open
+   the file again), `fit_error` and `sharpness` 30 ms each, `detect_group`
+   0.38 s, as it works on the full resolution in float32: about ten passes over
+   the pixels of 30 to 90 ms each
    (difference to the background, distance, selections, percentile, the
    400 000-pixel sample), none dominant. The per-pixel maximum over the three
    channels is written as two `np.maximum` (`detect.channel_max`): numpy
@@ -728,11 +732,13 @@ flavour, accent, `-m`, `--auto-fit`, `--keep-lum`, `--smooth`, `--chroma` or
 |---|---|---|
 | 3840×2160 PNG photo, `auto` → `lut` | 0.64 s | 50 ms with a new cube (`build_lut` ~25 ms, `apply_cube` + PNG ~25 ms), 27 ms with a cached one |
 | 3440×1440 JPEG line art, `auto` → `keys` | 0.26 s | 2 ms; `lut-accent` 45 ms with a new accent (its cube) |
-| `--separation` moved | — | the analysis itself changes, done again on the full image: 0.6 s (4K photo), 0.27 s (3440×1440) |
+| `--separation` moved | — | the analysis itself changes, done again on the full image: 0.3 to 0.6 s (4K), 0.27 s (3440×1440) |
 
 In the page, from a change to the new image: about 200 ms, 120 of them the
 debounce. The goal (under 200 ms on the server) is met for everything but
-`--separation` and `--method`, which change the analysis (0.6 s on a 4K
-picture, was 1.3 s before `detect_group` was reworked); going further means
-analysing a reduced image (and accepting that it may differ from the build)
-or compiling `detect_group`.
+`--separation` and `--method`, which change the analysis (0.3 to 0.6 s on a
+4K picture, was 1.3 s before `detect_group` was reworked and the file decoded
+once). Analysing a reduced image instead was measured and left out: at half
+size, one wallpaper out of 17 got other colours and two others shifted
+sources, so the preview would not show what the build makes. Going further
+means compiling `detect_group`.

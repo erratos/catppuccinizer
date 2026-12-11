@@ -204,7 +204,8 @@ def installed(base, active):
 def preview_group(preview, fold):
     """Colours of the animation the preview is a still of (the one that rebuilds it
     best), or None when no animation explains it well enough."""
-    scored = [(recolor.fit_error(preview, p.grp)[0], p.grp) for p in fold.pictures.values()
+    im = recolor.open_image(preview)
+    scored = [(recolor.fit_error(im, p.grp)[0], p.grp) for p in fold.pictures.values()
               if p.method == "anim"]
     if not scored:
         return None

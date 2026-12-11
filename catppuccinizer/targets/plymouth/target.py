@@ -23,7 +23,7 @@ from pathlib import Path
 
 from PIL import Image
 
-from ...core.detect import DEFAULT_SEPARATION, UI_GROUP, detect_group, detect_params
+from ...core.detect import DEFAULT_SEPARATION, UI_GROUP, detect_group, detect_params, open_image
 from ...core.mapping import (apply_maps, background_of, colour_report, note_accent_ignored,
                              print_colours, uses_accent)
 from ...core.palette import ACCENTS, FLAVOR_TITLES, FLAVORS, PALETTES, color_args, rgb
@@ -435,6 +435,12 @@ def write_status_variant(base_dir, flavor, bar, bar_width, bar_gap):
 
 
 # ------------------------------------------------------------------- preview
+def ui_area(path):
+    """Pixels of a UI image, 0 from 4000 px wide (a background, not a widget)."""
+    with Image.open(path) as im:
+        return im.width * im.height if im.width < 4000 else 0
+
+
 def preview_sheet(theme, plan, cfg, out):
     """One row per image group: original (over its background) | recoloured (over base)
     | separation (each source colour in its own plain colour, see recolor)."""
@@ -442,11 +448,10 @@ def preview_sheet(theme, plan, cfg, out):
     for g, (src_bg, keys, targets, base) in plan.items():
         paths = theme.groups[g]
         if g == UI_GROUP:   # the largest UI image is the most telling
-            path = max(paths, key=lambda p: Image.open(p).size[0] * Image.open(p).size[1]
-                       if Image.open(p).size[0] < 4000 else 0)
+            path = max(paths, key=ui_area)
         else:
             path = paths[len(paths) // 2]
-        im = Image.open(path).convert("RGBA")
+        im = open_image(path).convert("RGBA")
         before = Image.new("RGBA", im.size, tuple(int(v) for v in src_bg) + (255,))
         before.alpha_composite(im)
         after = Image.new("RGBA", im.size, tuple(int(v) for v in base) + (255,))
@@ -487,7 +492,7 @@ def animation_preview(theme, plan, out):
     src_bg, keys, targets, base = plan[g]
     def pairs():
         for path in theme.groups[g]:
-            im = Image.open(path).convert("RGBA")
+            im = open_image(path).convert("RGBA")
             before = Image.new("RGBA", im.size, tuple(int(v) for v in src_bg) + (255,))
             before.alpha_composite(im)
             after = Image.new("RGBA", im.size, tuple(int(v) for v in base) + (255,))

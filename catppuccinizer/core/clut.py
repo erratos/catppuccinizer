@@ -49,7 +49,8 @@ def hald_level(n):
 
 
 def read_hald(path):
-    arr = np.asarray(Image.open(path).convert("RGB"), dtype=np.float32)
+    with Image.open(path) as im:
+        arr = np.asarray(im.convert("RGB"), dtype=np.float32)
     level = round(arr.shape[0] ** (1 / 3))
     if arr.shape[0] != arr.shape[1] or level ** 3 != arr.shape[0]:
         raise ValueError(f"{path}: not a Hald CLUT ({arr.shape[1]}x{arr.shape[0]})")

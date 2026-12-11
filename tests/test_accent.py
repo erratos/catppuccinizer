@@ -70,9 +70,9 @@ class LutAccent(unittest.TestCase):
         return self.np.asarray(im.convert("RGB"), float).mean((0, 1)), grp
 
     def test_dominant_hue(self):
-        hue = recolor.dominant_hue(self.tmp / "sky.png")
+        hue = recolor.dominant_hue(recolor.open_image(self.tmp / "sky.png"))
         self.assertTrue(30 <= hue <= 75, hue)            # orange, in Oklab degrees
-        self.assertIsNone(recolor.dominant_hue(self.tmp / "gray.png"))
+        self.assertIsNone(recolor.dominant_hue(recolor.open_image(self.tmp / "gray.png")))
 
     def test_the_accent_counts(self):
         mauve, _ = self.render("sky.png", "lut-accent", "mauve")

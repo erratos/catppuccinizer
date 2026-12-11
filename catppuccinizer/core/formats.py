@@ -166,15 +166,10 @@ def anim_frames(path, indices=None):
                 yield fr.convert("RGBA")
 
 
-def anim_sample(path, n_frames, tmp, n=24):
-    """Write n evenly spaced frames as PNG in tmp (for colour detection) -> paths."""
-    idx = sorted({int(i) for i in np.linspace(0, n_frames - 1, min(n, n_frames))})
-    paths = []
-    for k, fr in zip(idx, anim_frames(path, set(idx))):
-        f = tmp / f"{path.stem}-{k:04d}.png"
-        fr.save(f)
-        paths.append(f)
-    return paths
+def anim_sample(path, n_frames, n=24):
+    """n evenly spaced frames of an animation (RGBA images), for colour detection."""
+    idx = {int(i) for i in np.linspace(0, n_frames - 1, min(n, n_frames))}
+    return list(anim_frames(path, idx))
 
 
 class _LazyFrames:

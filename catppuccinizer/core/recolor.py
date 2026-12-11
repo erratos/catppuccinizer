@@ -23,7 +23,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 from . import lutgen, mapping
 from .clut import apply_cube as apply_lut
-from .detect import DEFAULT_SEPARATION, detect_group, detect_params, load_rgba
+from .detect import DEFAULT_SEPARATION, detect_group, detect_params, load_rgba, open_image
 from .formats import save_animation
 from .mapping import NO_ACCENT, apply_maps, print_colours, uses_accent
 from .options import Option
@@ -327,18 +327,20 @@ def workers(largest, jobs=None):
 
 
 # ---------------------------------------------------------------- analysis
-def analyse(path, separation=DEFAULT_SEPARATION):
+def analyse(im, separation=DEFAULT_SEPARATION):
     """Detect source colours; return them with the reconstruction error on the
-    content pixels and the share of the image covered by the plain background."""
-    grp = detect_group([path], is_ui=False, params=detect_params(separation))
-    err, bg_share = fit_error(path, grp)
-    return grp, err, bg_share, sharpness(path)
+    content pixels and the share of the image covered by the plain background.
+    im: a decoded image (open_image), not a path: the analysis reads it once."""
+    grp = detect_group([im], is_ui=False, params=detect_params(separation))
+    err, bg_share = fit_error(im, grp)
+    return grp, err, bg_share, sharpness(im)
 
 
-def fit_error(path, grp):
-    """How well a group's background + source colours rebuild an image: mean error
-    (0..255) on the content pixels, and the share covered by the background."""
-    im = Image.open(path)
+def fit_error(im, grp):
+    """How well a group's background + source colours rebuild an image (decoded):
+    mean error (0..255) on the content pixels, and the share covered by the
+    background."""
+    im = im.copy()
     im.thumbnail((512, 512))
     px = np.asarray(im.convert("RGB"), np.float32).reshape(-1, 3)
     bg = hex2rgb(grp["background"])
@@ -351,10 +353,11 @@ def fit_error(path, grp):
     return float(err[content].mean() if content.any() else 0), float(1 - content.mean())
 
 
-def sharpness(path):
-    """99th percentile of the local contrast, relative to the image's range:
-    ~0.01-0.03 for blurred blobs and soft gradients, > 0.2 for line art and photos."""
-    im = Image.open(path).convert("L")
+def sharpness(im):
+    """99th percentile of the local contrast of an image (decoded), relative to its
+    range: ~0.01-0.03 for blurred blobs and soft gradients, > 0.2 for line art and
+    photos."""
+    im = im.convert("L")
     im.thumbnail((1024, 1024))
     a = np.asarray(im, np.float32)
     # measure on the content's bounding box: a small logo on a plain background
@@ -371,10 +374,10 @@ def sharpness(path):
 
 
 # --------------------------------------------------------------------- LUT
-def dominant_hue(path):
-    """The image's dominant hue (Oklab, degrees: the middle of a 5° bin), weighted
-    by chroma, or None when it has hardly any colour."""
-    im = Image.open(path).convert("RGB")
+def dominant_hue(im):
+    """The dominant hue of an image (decoded; Oklab, degrees: the middle of a 5°
+    bin), weighted by chroma, or None when it has hardly any colour."""
+    im = im.convert("RGB")
     im.thumbnail((256, 256))
     lab = srgb_to_oklab(np.asarray(im, np.float32).reshape(-1, 3))
     chroma = np.hypot(lab[:, 1], lab[:, 2])
@@ -469,7 +472,7 @@ def plan(path, a, verbose=True, memo=None):
     if a.method in ("auto", "keys"):
         key = ("analyse", a.separation)
         if key not in memo:
-            memo[key] = analyse(path, a.separation)
+            memo[key] = analyse(open_image(path), a.separation)
         grp, err, bg_share, sharp = memo[key]
         grp = copy.deepcopy(grp)            # -m changes it
     method = a.method
@@ -481,7 +484,7 @@ def plan(path, a, verbose=True, memo=None):
         apply_maps(cfg, a.map, strict=getattr(a, "strict_map", True))
     elif method == "lut-accent":
         if "hue" not in memo:
-            memo["hue"] = dominant_hue(path)
+            memo["hue"] = dominant_hue(open_image(path))
         grp = {"dominant": memo["hue"]}
     if method in LUT_METHODS and a.map:
         print(f"  note: --map is ignored by the {method} method ({path.name})")
@@ -609,7 +612,7 @@ def sheet(panels):
 def side_by_side(src, im, out, grp=None):
     """before | after, and with a keys group (grp) the separation panel. src: a path
     or a PIL image (a frame of an animation)."""
-    before = (src if isinstance(src, Image.Image) else Image.open(src)).convert("RGB")
+    before = open_image(src).convert("RGB")
     before.thumbnail((900, 900))
     panels = [before, on_black(im).resize(before.size)]
     if grp is not None:
