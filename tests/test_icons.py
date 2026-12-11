@@ -4,6 +4,7 @@ table's targets, a theme built on another read with it."""
 import argparse
 import contextlib
 import io
+import re
 import shutil
 import sys
 import tempfile
@@ -25,9 +26,10 @@ from catppuccinizer.targets import icons                                    # no
 
 STYLE = ('<style id="current-color-scheme" type="text/css">.ColorScheme-Text { color:#232629; } '
          '.ColorScheme-Highlight { color:#3daee980; } .ColorScheme-Other { color:#123456; }</style>')
-SYMBOLIC = f'<svg>{STYLE}<path class="ColorScheme-Text" style="fill:currentColor"/></svg>'
-FOLDER = '<svg><path fill="#5294e2"/><path style="fill:#4877b1"/><path fill="#ffffff"/></svg>'
-APP = ('<svg><path fill="#5294e2"/><path fill="#5395e4"/><path fill="#da4453"/>'
+SVG_HEAD = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16">'
+SYMBOLIC = f'{SVG_HEAD}{STYLE}<path class="ColorScheme-Text" style="fill:currentColor"/></svg>'
+FOLDER = SVG_HEAD + '<path d="M0 0h16v16H0z" fill="#5294e2"/><path style="fill:#4877b1"/><path fill="#ffffff"/></svg>'
+APP = (SVG_HEAD + '<path fill="#5294e2"/><path fill="#5395e4"/><path fill="#da4453"/>'
        '<path fill="#da4453"/><path fill="#da4453"/></svg>')
 INDEX = "[Icon Theme]\nName={name}\nInherits=hicolor\nDirectories={dirs}\n"
 
@@ -179,3 +181,86 @@ class Theme(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Target(unittest.TestCase):
+    """The icons command on two themes, Base-Dark built on Base."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="catppuccinizer-test-"))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.base, self.dark = make_themes(self.tmp / "icons")
+        (self.dark / "index.theme").write_text(
+            "[Icon Theme]\nName=Base Dark\nName[fr]=Base sombre\nInherits=Base,hicolor\n"
+            "Directories=16x16/actions,64x64/apps\n\n[16x16/actions]\nSize=16\n")
+
+    def run_cli(self, *argv):
+        from catppuccinizer.cli import main
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            main(["icons", *argv])
+        return out.getvalue(), err.getvalue()
+
+    def test_resolve(self):
+        from unittest import mock
+        self.assertEqual(icons.resolve(str(self.dark)), self.dark.absolute())
+        cursors = self.tmp / "icons/cursors-only"
+        cursors.mkdir()
+        (cursors / "index.theme").write_text("[Icon Theme]\nName=Cursors\n")
+        with self.assertRaises(SystemExit) as e:
+            icons.resolve(str(cursors))
+        self.assertIn("not an icon theme", str(e.exception))
+        # the theme in use, a result of ours: the theme it was made from
+        ours = self.tmp / "icons/catppuccin-mocha-base-mauve"
+        shutil.copytree(self.base, ours, symlinks=True)
+        (ours / "index.theme").write_text(icons.index_theme(self.base, {self.base: ours.name}, "mocha", "mauve",
+                                                            args(suffix="")))
+        with mock.patch.object(icons, "SEARCH", [self.tmp / "icons"]), \
+                mock.patch.object(icons, "theme_in_use", lambda: ours.name):
+            self.assertEqual(quiet(icons.resolve, None), self.base)
+
+    def test_index_theme(self):
+        names = {self.dark: "catppuccin-mocha-base-dark-peach", self.base: "catppuccin-mocha-base-peach"}
+        text = icons.index_theme(self.dark, names, "mocha", "peach", args(suffix=""))
+        self.assertIn("Name=Base Dark Catppuccin Mocha Peach\n", text)
+        self.assertNotIn("Name[fr]", text)                    # a translation keeps the old name
+        self.assertIn("Inherits=catppuccin-mocha-base-peach,hicolor\n", text)
+        self.assertIn(f"{icons.SOURCE_KEY}=Base-Dark\n", text)
+        self.assertIn("[16x16/actions]\nSize=16", text)
+
+    def test_build(self):
+        out = self.tmp / "out"
+        said, _ = self.run_cli(str(self.dark), "-o", str(out), "-a", "peach")
+        dark, base = out / "catppuccin-mocha-base-dark-peach", out / "catppuccin-mocha-base-peach"
+        self.assertEqual(sorted(p.name for p in out.iterdir()), sorted([dark.name, base.name]))
+        self.assertIn("the result: ", said)                   # the size, announced
+        self.assertEqual(str((dark / "64x64").readlink()), f"../{base.name}/64x64")
+        self.assertEqual((base / "64x64/places/folder.svg").readlink(), Path("folder-blue.svg"))
+        peach = rgb2hex(rgb("mocha", "peach"))
+        self.assertIn(f'fill="{peach}"', (dark / "64x64/places/folder.svg").read_text())
+        self.assertIn("Name=Base Catppuccin Mocha Peach", (base / "index.theme").read_text())
+        # the folder's darker part: a darker peach, not peach (the parts stay apart)
+        from catppuccinizer.core.mapping import lightness
+        darker = re.search(r'style="fill:(#[0-9a-f]{6})', (dark / "64x64/places/folder.svg").read_text())[1]
+        self.assertLess(lightness(darker), lightness(peach) - 0.05)
+        self.assertFalse((base / "icon-theme.cache").exists())
+        names, _ = self.run_cli(str(self.dark), "-o", str(out), "-a", "peach", "-f", "mocha", "latte", "--names")
+        written = [line for line in names.splitlines() if "/catppuccin-" in line]
+        self.assertEqual(len(written), 4, names)                # two themes, two flavours
+
+    def test_colours(self):
+        from unittest import mock
+        with mock.patch.object(icons, "SHOWN", 1):
+            items = quiet(icons.colours, args(theme=str(self.dark)))
+        text = next(e for e in items if e["method"] == "text")
+        self.assertIn("1 most used", text["note"])
+        targets = [c["target"] for c in text["colours"]]
+        self.assertEqual(targets.count("accent"), 2)           # the folder's, always listed
+
+    @unittest.skipUnless(shutil.which("rsvg-convert"), "rsvg-convert is not installed")
+    def test_preview(self):
+        out = self.tmp / "out"
+        self.run_cli(str(self.dark), "-o", str(out), "--preview")
+        with Image.open(out / "previews/catppuccin-mocha-base-dark-mauve.png") as im:
+            self.assertEqual(im.height, 2 * 96 + 3 * 16)
+        self.assertEqual([p.name for p in out.iterdir()], ["previews"])     # nothing built

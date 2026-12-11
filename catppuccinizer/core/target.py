@@ -20,7 +20,7 @@ from pathlib import Path
 from . import options as opts
 from .paths import config_dir
 
-BUILTIN = ["image", "wallpaper", "lockscreen", "login", "plymouth", "limine", "ksplash", "lut"]
+BUILTIN = ["image", "wallpaper", "lockscreen", "login", "plymouth", "limine", "ksplash", "icons", "lut"]
 BUILTIN_DIR = Path(__file__).resolve().parent.parent / "targets"     # + its *.toml files
 
 

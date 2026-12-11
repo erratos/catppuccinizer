@@ -18,6 +18,7 @@ transparency are preserved, and any colour can be remapped by hand.
 | `catppuccinize lockscreen` | the KDE Plasma lock screen wallpaper, recoloured and set | [Wallpaper](docs/wallpaper.md#lock-screen) |
 | `catppuccinize login` | the Plasma login screen (plasmalogin) wallpaper, recoloured and set | [Wallpaper](docs/wallpaper.md#login-screen) |
 | `catppuccinize ksplash` | the KDE Plasma splash screen shown after login | [KDE splash](docs/ksplash.md) |
+| `catppuccinize icons` | icon themes (Papirus, Breeze…), the one in use by default | [Icon themes](docs/icons.md) |
 | `catppuccinize grub` | GRUB themes (`theme.txt`, images, icons) | [GRUB](docs/grub.md) |
 | `catppuccinize lut` | a colour table (`.cube`, Hald CLUT) for ffmpeg, GIMP, OBS… | [LUT export](docs/lut.md) |
 
@@ -105,7 +106,7 @@ More in the [GUI guide](docs/gui.md).
 - [Images](docs/images.md): photo vs flat art, SVG, built-in `lut` vs lutgen,
   every option shown side by side
 - [Plymouth](docs/plymouth.md) ·
-  [Limine](docs/limine.md) · [Wallpaper](docs/wallpaper.md) · [KDE splash](docs/ksplash.md) · [GRUB](docs/grub.md) ·
+  [Limine](docs/limine.md) · [Wallpaper](docs/wallpaper.md) · [KDE splash](docs/ksplash.md) · [Icon themes](docs/icons.md) · [GRUB](docs/grub.md) ·
   [LUT export](docs/lut.md)
 - [Architecture](docs/architecture.md): code layout, core API, writing a new target
   (in Python, or in TOML for a theme folder)

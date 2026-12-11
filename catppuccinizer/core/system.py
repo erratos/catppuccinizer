@@ -409,6 +409,7 @@ def set_variable(text, key, value, raw=False):
 # changed, the rest of the file kept byte for byte. A section may be a KDE nested
 # group, given as a list: ["Greeter", "Wallpaper"] is [Greeter][Wallpaper].
 INI_KEY = re.compile(r"[A-Za-z][A-Za-z0-9_.-]*")
+INI_SECTION = re.compile(r"[A-Za-z][A-Za-z0-9_. -]*[A-Za-z0-9_.-]|[A-Za-z]")   # [Icon Theme]
 INI_HEAD = re.compile(r"^[ \t]*((?:\[[^\]\r\n]*\])+)[ \t]*(?:\r?\n|$)", re.M)
 
 
@@ -432,7 +433,7 @@ def _ini_section(text, section):
 
 def _ini_lines(text, section, key):
     parts = _ini_parts(section)
-    if not INI_KEY.fullmatch(key) or not parts or not all(INI_KEY.fullmatch(p) for p in parts):
+    if not INI_KEY.fullmatch(key) or not parts or not all(INI_SECTION.fullmatch(p) for p in parts):
         raise SystemExit(f"Not an INI section and key: {_ini_head(section)} {key!r}")
     body = _ini_section(text, section)
     if body is None:

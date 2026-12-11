@@ -9,7 +9,7 @@ import numpy as np
 from .detect import UI_GROUP
 from .formats import collect_text_colours
 from .palette import (AUTO_HUE_TARGETS, TARGETS, colour_name, hex2rgb, hue_dist, hue_of, rgb,
-                      rgb2hex, saturated, srgb_to_oklab)
+                      oklab_to_srgb, rgb2hex, saturated, srgb_to_oklab)
 
 # neutral roles from background to foreground
 RAMP = ["base", "surface0", "surface1", "surface2", "overlay0", "overlay1", "overlay2",
@@ -93,6 +93,18 @@ def nearest_hue(hx):
     return min(ref, key=lambda t: hue_dist(hue, ref[t]))
 
 
+def lightness(hx):
+    """Oklab lightness (0..1) of a '#rrggbb' colour."""
+    return float(srgb_to_oklab(hex2rgb(hx))[0])
+
+
+def shaded(c, shade):
+    """An RGB colour made lighter (shade > 0) or darker by an Oklab lightness offset."""
+    lab = srgb_to_oklab(np.asarray(c, np.float32))
+    lab[0] = np.clip(lab[0] + shade, 0, 1)
+    return oklab_to_srgb(lab)
+
+
 def same_colour(a, b):
     """Whether two '#rrggbb' colours are the same one (SAME_COLOUR)."""
     return float(np.linalg.norm(srgb_to_oklab(hex2rgb(a)) - srgb_to_oklab(hex2rgb(b)))) < SAME_COLOUR
@@ -108,7 +120,9 @@ def choose_accent(colors, rule, kind, like=()):
       colours of the theme that go to the accent) goes to it too; in an icon theme,
       the colours of like (those of its folder icon), exactly, instead of the most
       used one (an icon theme has thousands of colours: other folder variants and
-      app colours lie close to them);
+      app colours lie close to them), each one a shade of it: lighter or darker
+      than the accent as it is than the most used of them (its "shade", an Oklab
+      lightness offset), so the parts of a folder and its emblem stay apart;
     - dominant: the most present saturated colour, in an image of several too;
     - single: only a colour alone in an image, or the only saturated colour of a
       text (with several, each goes to its closest hue).
@@ -122,8 +136,11 @@ def choose_accent(colors, rule, kind, like=()):
             for c in colors.values():
                 if c["target"] == "accent":
                     c["target"] = nearest_hue(c["source"])
-                if c["source"] in like:
-                    c["target"] = "accent"
+            folder = [c for c in colors.values() if c["source"] in like]
+            if folder:
+                main = lightness(max(folder, key=lambda c: c.get("count", 0))["source"])
+                for c in folder:
+                    c["target"], c["shade"] = "accent", round(lightness(c["source"]) - main, 3)
             return
         kind = "text"
     if rule == "theme":
@@ -215,8 +232,14 @@ def text_colours(files, maps, strict=True, group="text", syntax=None, rule="them
 
 def text_lookup(colors, flavor, accent):
     """{#source: #new} of text colours for a flavour and an accent
-    (core.formats.recolour_text)."""
-    return {c["source"]: rgb2hex(resolve_target(flavor, accent, c["target"])) for c in colors.values()}
+    (core.formats.recolour_text); a colour going to the accent with a shade
+    (choose_accent: the parts of an icon theme's folder) lighter or darker."""
+    def new(c):
+        rgb_ = resolve_target(flavor, accent, c["target"])
+        if c["target"] == "accent" and c.get("shade"):
+            rgb_ = shaded(rgb_, c["shade"])
+        return rgb2hex(rgb_)
+    return {c["source"]: new(c) for c in colors.values()}
 
 
 # ------------------------------------------------- --colours (list, write nothing)

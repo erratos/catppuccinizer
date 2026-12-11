@@ -23,7 +23,7 @@ without your choices. `--port N` picks the port (`0`: any free one),
 ## Using it
 
 The header holds the target tabs (`image`, `plymouth`, `limine`, `ksplash`,
-`lut`, `grub`, and your [TOML targets](architecture.md#declarative-targets-toml))
+`icons`, `lut`, `grub`, and your [TOML targets](architecture.md#declarative-targets-toml))
 and the **Show all settings** switch. Under the tabs, one sentence says what
 the target does, from what it can do (previews, steps, settings): *Recolour a
 Plymouth theme: preview the result here, build it into a folder, then install

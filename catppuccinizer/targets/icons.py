@@ -1,24 +1,38 @@
-"""Icon theme target: recolour a freedesktop icon theme (a folder with index.theme).
+"""Icon theme target: recolour an icon theme (a folder with index.theme: Papirus,
+Breeze, candy-icons…), the one in use by default.
 
-The whole theme is read as one: every SVG / SVGZ counted together gives a single
-colour table (a colour gives the same result in every icon, -m applies to the whole
-theme); the colours of its folder icon go to the accent. Plasma's colour-scheme
-style of an icon (<style id="current-color-scheme">) is not counted: each of its
-classes gets the colour of its meaning (core.mapping.CLASS_ROLES), as Plasma does at
-load with the colour scheme, so GTK applications show the same. PNG icons are
-recoloured as the images of a theme folder (auto: keys or lut), a colour the same as
-one of the table taking its target. Links stay links (core.system.copy_folder
-keep_links); a theme built on another beside it (Papirus-Dark on Papirus) is read
-with it, and recoloured with it.
+The whole theme is read as one: its SVG icons give a single colour table, so a
+colour gives the same result in every icon and -m applies to the whole theme; the
+colours of its folder icon go to the accent. SVG icons stay vector. Plasma draws the
+colour-scheme part of an icon (most symbolic icons) in the colours of its colour
+scheme: there each colour gets the Catppuccin colour of its role (text, accent,
+green / yellow / red for positive / neutral / negative), so GTK applications show
+the same. PNG icons are recoloured as images (--method), a colour the same as one of
+the SVG taking the same Catppuccin colour. Links stay links. A theme built on
+another beside it (Papirus-Dark on Papirus) is recoloured with it: a result is then
+two folders, side by side, the links of one leading into the other. --preview
+shows a few icons (folder, applications, actions) before and after, without
+building the theme; it needs rsvg-convert (librsvg).
 """
 import os
 import re
+import shutil
+import subprocess
+import tempfile
 from pathlib import Path
 
-from ..core import folder
-from ..core.formats import RASTER, collect_icon_colours, collect_text_colours
-from ..core.mapping import CLASS_ROLES, apply_maps, choose_accent, map_colour_counts, print_colours
-from ..core.palette import saturated
+from PIL import Image
+
+from ..core import folder, naming, recolor
+from ..core.formats import RASTER, collect_icon_colours, collect_text_colours, read_text, recolour_text
+from ..core.mapping import (CLASS_ROLES, apply_maps, choose_accent, map_colour_counts, note_accent_ignored,
+                            print_colours, scheme_lookup, text_lookup)
+from ..core.options import Option, previewing
+from ..core.palette import FLAVOR_TITLES, rgb, saturated
+from ..core.parts import note_unused
+from ..core.sources import item, link, section, theme_in, tidy
+from ..core.system import copy_folder, get_ini, set_ini, which
+from ..core.target import Target
 
 SEARCH = [Path.home() / ".local/share/icons", Path("/usr/share/icons")]
 MARKER = "index.theme"
@@ -163,7 +177,7 @@ def analyse(root, a, verbose=True):
               + (f"; Plasma's colour-scheme style ({', '.join(sorted(classes))})" if classes else ""))
         print_colours(dict(list(colors.items())[:12]))
         if len(colors) > 12:
-            print(f"    … {len(colors) - 12} more (--colours lists them)")
+            print(f"    … {len(colors) - 12} more (--colours lists the {SHOWN} most used)")
     table = {c["source"]: c["target"] for c in colors.values()}
     for f in pics:
         fold.pictures[f] = folder.picture(f, PART, a, name_in(f, roots), verbose, like=table)
@@ -174,3 +188,307 @@ def name_in(f, roots):
     """A file of the themes, named from its theme's folder (Papirus/64x64/…)."""
     r = next(r for r in roots if f.is_relative_to(r))
     return Path(r.name) / f.relative_to(r)
+
+
+# ------------------------------------------------------------------ target
+SOURCE_KEY = "X-Catppuccinizer-Source"      # in a result's index.theme: the theme it was made from
+SHOWN = 60                                  # --colours: the most used colours of the table
+SAMPLES = ["folder", "user-home", "folder-download", "user-trash", "firefox", "org.kde.dolphin",
+           "system-file-manager", "utilities-terminal", "org.kde.konsole", "preferences-system",
+           "systemsettings", "accessories-text-editor", "multimedia-video-player", "vlc",
+           "internet-mail", "edit-copy", "go-next", "document-save", "dialog-ok", "edit-delete"]
+
+
+class IconsTarget(Target):
+    name = "icons"
+    marker = MARKER
+    help = "recolour an icon theme (Papirus, Breeze, …)"
+    accent_also = "the SVG colours mapped to accent"
+    # not the store itself (core.online): an archive given as a source loses its links
+    # (core.archives), and an icon theme needs them; unpacked with tar, they are kept
+    links = [link("KDE Store: icon themes", "https://store.kde.org/browse?cat=132",
+                  "full icon themes; unpack the archive yourself (tar keeps the links an icon "
+                  "theme is made of), then give its folder")]
+    tips = ["Plasma draws most symbolic icons (panel, buttons) in the colours of its colour "
+            "scheme: a Catppuccin colour scheme makes them Catppuccin already; the result "
+            "gives them the same colours in GTK applications."]
+
+    def options(self):
+        return [
+            Option("theme", label="Icon theme", nargs="?", default=None, metavar="THEME", accept="dir",
+                   empty="the theme in use is recoloured (when it is a catppuccinizer result, the "
+                         "theme it was made from)",
+                   help="installed icon theme name or folder (default: the theme in use)"),
+            *recolor.method_options(help="how PNG icons are recoloured (SVG icons keep their "
+                                         "vectors: their colours are replaced)"),
+        ]
+
+    def build(self, a):
+        return build(a)
+
+    def colours(self, a):
+        return colours(a)
+
+    def outputs(self, a):
+        return outputs(a)
+
+    def locations(self):
+        active = theme_in_use()
+        return [section(f"{title} ({tidy(base)})", lambda base=base: installed(base, active))
+                for title, base in zip(("Your icon themes", "System icon themes"), SEARCH)
+                if base.is_dir()]
+
+
+def theme_in_use():
+    """The icon theme Plasma uses (kdeglobals), or None when it cannot be read."""
+    exe = which("kreadconfig6")
+    if not exe:
+        return None
+    r = subprocess.run([exe, "--file", "kdeglobals", "--group", "Icons", "--key", "Theme"],
+                       capture_output=True, text=True, check=False)
+    return r.stdout.strip() or "breeze"         # Plasma's default
+
+
+def installed_themes():
+    """{folder name: folder} of the icon themes, a user's hiding a system one."""
+    return {d.name: d for base in reversed(SEARCH) if base.is_dir()
+            for d in sorted(base.iterdir()) if d.is_dir() and is_icon_theme(d)}
+
+
+def installed(base, active):
+    for d in sorted(base.iterdir()):
+        if d.is_dir() and is_icon_theme(d):
+            icon = folder_icon([d])
+            yield item(d.name, theme_entry(d, "Name") or d.name, current=d.name == active,
+                       thumb=icon if icon and icon.is_relative_to(d.resolve()) else None)
+
+
+def resolve(arg):
+    """The folder of an icon theme: given (a folder, an archive, an installed name),
+    or the one in use (when it is a result of ours, the theme it was made from)."""
+    if arg is None:
+        name = theme_in_use()
+        if name is None:
+            raise SystemExit("No icon theme given, and the one in use is not known: give one "
+                             "(see --list)")
+        themes = installed_themes()
+        if name in themes and (src := theme_entry(themes[name], SOURCE_KEY)):
+            print(f"  {name} is a catppuccinizer result: recolouring {src}, the theme it was made from")
+            name = src
+        arg = name
+    if (d := theme_in(arg, MARKER, "icon theme")):
+        return d
+    p = Path(arg).expanduser()
+    if (p / MARKER).is_file():
+        if not is_icon_theme(p):
+            raise SystemExit(f"{arg} is not an icon theme (a cursor theme, or hicolor: its "
+                             "index.theme lists no Directories=)")
+        return p.absolute()
+    themes = installed_themes()
+    if arg in themes:
+        return themes[arg]
+    if p.is_dir():
+        raise SystemExit(f"{arg} is not an icon theme: no index.theme in it")
+    raise SystemExit(f"No icon theme '{arg}' (see --list, or give a folder)")
+
+
+def title_of(root):
+    return theme_entry(root, "Name") or root.name
+
+
+def result_names(roots, flv, aname, a):
+    """{theme folder: the folder name of its result} for one flavour and accent."""
+    return {r: naming.output_name(flv, naming.slug(title_of(r), "icons"), aname, a.suffix) for r in roots}
+
+
+def index_theme(root, names, flv, aname, a):
+    """The index.theme of a result: its own name (translations of the name left
+    out), the themes it inherits renamed when they are built with it, the theme it
+    was made from (SOURCE_KEY: --restore, and recolouring the theme in use again)."""
+    text = (root / MARKER).read_text(errors="replace")
+    text = re.sub(r"^Name\[[^]]*\]\s*=.*\n?", "", text, flags=re.M)
+    title = (f"{title_of(root)} Catppuccin {FLAVOR_TITLES[flv]}" + (f" {aname.title()}" if aname else "")
+             + (f" ({a.suffix})" if a.suffix else ""))
+    text = set_ini(text, "Icon Theme", "Name", title)
+    by_name = {r.name: n for r, n in names.items()}
+    inherits = get_ini(text, "Icon Theme", "Inherits")
+    if inherits:
+        text = set_ini(text, "Icon Theme", "Inherits",
+                       ",".join(by_name.get(x.strip(), x.strip()) for x in inherits.split(",")))
+    return set_ini(text, "Icon Theme", SOURCE_KEY, root.name)
+
+
+def sizes(roots):
+    """(bytes, bytes on disk, files, links) of what a result copies."""
+    total = disk = files = links = 0
+    for r in roots:
+        for dirpath, dirnames, filenames in os.walk(r):
+            d = Path(dirpath)
+            for n in dirnames + filenames:
+                p = d / n
+                if p.is_symlink():
+                    links += 1
+                elif n in filenames and not left_out(n):
+                    st = p.stat()
+                    total, disk, files = total + st.st_size, disk + st.st_blocks * 512, files + 1
+    return total, disk, files, links
+
+
+def megabytes(n):
+    return f"{n / 1e9:.1f} GB" if n >= 1e9 else f"{n / 1e6:.0f} MB"
+
+
+def announce(roots, count):
+    """The size of the results, before they are written."""
+    total, disk, files, links = sizes(roots)
+    each = f"{megabytes(total)} in {files} files and {links} links (about {megabytes(disk)} on disk)"
+    if count > 1:
+        print(f"  {count} results of {each} each: about {megabytes(disk * count)} on disk")
+    else:
+        print(f"  the result: {each}")
+
+
+def analysed(a):
+    root = resolve(a.theme)
+    print(f"{title_of(root)} ({root})")
+    fold, sibs, unread = analyse(root, a)
+    if sibs:
+        print(f"  built on {', '.join(s.name for s in sibs)} (beside it): recoloured with it")
+    if unread:
+        print(f"  note: {len(unread)} SVG are not UTF-8 text: copied as they are")
+    return root, fold, sibs
+
+
+def colours(a):
+    """--colours: the table of the SVG (its SHOWN most used colours), then each PNG."""
+    root, fold, sibs = analysed(a)
+    roots = [root, *sibs]
+    out = folder.colours(fold, name=lambda f: name_in(f, roots))
+    for e in out:
+        if e["method"] == "text" and len(e["colours"]) > SHOWN:
+            # the most used, and those that go to the accent (the folder's) wherever they are
+            kept = [c for i, c in enumerate(e["colours"]) if i < SHOWN or c["target"] == "accent"]
+            e["note"] = (f"the {SHOWN} most used of {len(e['colours'])} colours, and those of the "
+                         "accent; -m also takes any other #rrggbb of the theme")
+            e["colours"] = kept
+    return out
+
+
+def outputs(a):
+    root, fold, sibs = analysed(a)
+    _, sets = folder.results(a, fold, PARTS)
+    if previewing(a):
+        return [naming.planned(preview_path(a, root, flv, name)) for flv in a.flavor for _, name in sets]
+    announce([root, *sibs], len(a.flavor) * len(sets))
+    return [naming.planned(a.out / n, folder=True) for flv in a.flavor for _, name in sets
+            for n in result_names([root, *sibs], flv, name, a).values()]
+
+
+def build(a):
+    root, fold, sibs = analysed(a)
+    roots = [root, *sibs]
+    using, sets = folder.results(a, fold, PARTS)
+    if not using:
+        note_accent_ignored(a)
+    note_unused(a, using)
+    if previewing(a):
+        preview(a, root, roots, fold, sets)
+        return None
+    announce(roots, len(a.flavor) * len(sets))
+    built, done = [], {}
+    for flv in a.flavor:
+        for accents, aname in sets:
+            names = result_names(roots, flv, aname, a)
+            dst = {r: a.out / n for r, n in names.items()}
+            for r in reversed(roots):                 # the themes it is built on first
+                if dst[r].exists():
+                    shutil.rmtree(dst[r])
+                copy_folder(r, dst[r], ignore=LEFT_OUT, keep_links=True,
+                            siblings={s: dst[s] for s in roots if s != r})
+                (dst[r] / MARKER).write_text(index_theme(r, names, flv, aname, a))
+
+            def out_of(f, dst=dst):
+                r = next(r for r in roots if f.is_relative_to(r))
+                return dst[r] / f.relative_to(r)
+            folder.write(fold, flv, accents, a, out_of, done)
+            built.append([dst[r] for r in roots])
+            print(f"  -> {', '.join(str(dst[r]) for r in roots)}")
+    return built or None
+
+
+# ------------------------------------------------------------------ preview
+def preview_path(a, root, flv, aname):
+    return a.out / "previews" / f"{naming.output_name(flv, naming.slug(title_of(root), 'icons'), aname, a.suffix)}.png"
+
+
+def samples(roots):
+    """A few icons to show: of each name of SAMPLES the themes have, the largest one
+    (a link followed, inside the themes)."""
+    homes = [r.resolve() for r in roots]
+    best = {}
+    for r in roots:
+        for dirpath, dirnames, filenames in os.walk(r):
+            d = Path(dirpath)
+            for n in filenames:
+                stem, ext = os.path.splitext(n)
+                if stem not in SAMPLES or ext.lower() not in (".svg", ".png"):
+                    continue
+                real = (d / n).resolve()
+                if not (real.is_file() and any(real.is_relative_to(h) for h in homes)):
+                    continue
+                if stem not in best or size_of(d / n) > best[stem][0]:
+                    best[stem] = (size_of(d / n), real)
+    chosen = list(dict.fromkeys(best[s][1] for s in SAMPLES if s in best))   # names of one icon: once
+    return chosen[:12]
+
+
+def render_icon(path, text=None, size=96):
+    """An icon as a size×size RGBA image (an SVG through rsvg-convert, text: its
+    recoloured source)."""
+    if path.suffix.lower() == ".png":
+        im = recolor.open_image(path).convert("RGBA")
+        return im.resize((size, size), Image.Resampling.LANCZOS)
+    with tempfile.TemporaryDirectory() as tmp:
+        src, out = Path(tmp) / "icon.svg", Path(tmp) / "icon.png"
+        src.write_text(text if text is not None else read_text(path))
+        subprocess.run(["rsvg-convert", "-w", str(size), "-h", str(size), "-o", str(out), str(src)],
+                       check=True, capture_output=True)
+        return Image.open(out).convert("RGBA")
+
+
+def preview(a, root, roots, fold, sets):
+    """--preview: a few icons before (top) and after (bottom), on the flavour's base,
+    the first flavour and accent. SVG through rsvg-convert."""
+    if not shutil.which("rsvg-convert"):
+        raise SystemExit("--preview: rsvg-convert is needed to draw SVG icons (librsvg)")
+    flv, (accents, aname) = a.flavor[0], sets[0]
+    icons_ = samples(roots)
+    if not icons_:
+        raise SystemExit("--preview: none of the usual icons (folder, firefox…) in this theme")
+    t = fold.texts[PART]
+    lookup, scheme = text_lookup(t.colors, flv, accents.get(PART)), scheme_lookup(flv, accents.get(PART))
+    size, pad = 96, 16
+    sheet = Image.new("RGB", (pad + len(icons_) * (size + pad), 2 * size + 3 * pad), tuple(int(v) for v in rgb(flv, "base")))
+    for i, f in enumerate(icons_):
+        x = pad + i * (size + pad)
+        try:
+            before = render_icon(f)
+            if f.suffix.lower() == ".png":
+                p = fold.pictures.get(f)
+                after = (recolor.render(f, p.method, p.grp, flv, p.accent(accents), a).convert("RGBA")
+                         .resize((size, size), Image.Resampling.LANCZOS) if p else before)
+            else:
+                after = render_icon(f, recolour_text(read_text(f), "icon", lookup, scheme))
+        except (subprocess.CalledProcessError, OSError, UnicodeDecodeError):
+            print(f"  note: {f.name} could not be drawn: left out of the preview")
+            continue
+        sheet.paste(before, (x, pad), before)
+        sheet.paste(after, (x, 2 * pad + size), after)
+    dst = preview_path(a, root, flv, aname)
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    sheet.save(dst)
+    print(f"  preview: {dst}  (Catppuccin {FLAVOR_TITLES[flv]}{' ' + aname if aname else ''}: "
+          f"{', '.join(f.stem for f in icons_)})")
+
+
+TARGET = IconsTarget()

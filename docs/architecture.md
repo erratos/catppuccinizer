@@ -100,7 +100,7 @@ tests/
 | `system.System` | `copy_tree`, `copy_file`, `write_text(…, backup=True)`, `remove`, `run`, `load_state` / `save_state`: every change a step makes, printed (only listed with `--dry-run`) |
 | `System.install_tree(src, base, state)` / `install_file(src, base, state)` / `keep_previous(state, current, name)` / `restore_state(state)` / `uninstall(state, base, names)` | results installed as folders (or files) of one system folder: copied and remembered; what apply replaced, remembered once; for restore, the state and the installed names (checked); removed |
 | `system.get_variable(text, key)` / `set_variable(text, key, value, raw)` / `unquote(raw)` | a `KEY="value"` file (`/etc/default/grub`): the raw value; the text with it set (checked and quoted), restored (`raw`) or removed (`None`), the rest byte for byte |
-| `system.get_ini(text, section, key)` / `set_ini(text, section, key, value)` / `config_text(path)` | an INI file (`plymouthd.conf`): a key of a section read, set or removed (`None`), the rest byte for byte; a KDE nested group is a list (`["Greeter", "Wallpaper"]`: `[Greeter][Wallpaper]`); a configuration file as it is (`""` when missing) |
+| `system.get_ini(text, section, key)` / `set_ini(text, section, key, value)` / `config_text(path)` | an INI file (`plymouthd.conf`, `index.theme`: a section name may hold spaces, `[Icon Theme]`): a key of a section read, set or removed (`None`), the rest byte for byte; a KDE nested group is a list (`["Greeter", "Wallpaper"]`: `[Greeter][Wallpaper]`); a configuration file as it is (`""` when missing) |
 | `settings.setting(flag, help, check=… / choices=…)` / `integer` / `decimal` / `pattern` / `plain_text` | a [system setting](#system-settings) and the checks of its value (`default` always accepted) |
 | `settings.given(args, options)` / `remember(system, state, changes, current)` / `settings_state(target, system)` | the settings given; what to write for them, the values they replace kept in the settings state file (`default` writes them back) |
 | `paths.config_dir()` | the user's configuration folder (`~/.config/catppuccinizer`, the invoking user's under sudo) |
@@ -366,7 +366,7 @@ use the accent rendered once per flavour, then copied. `colours(fold)` is the
 `--colours` list; `preview_still` / `preview_moving` the `--preview` /
 `--preview-animation` of the folder (the largest image, the longest animation).
 
-### Icon themes (design; reading built in `targets/icons.py`, the target not yet)
+### Icon themes (`targets/icons.py`; the system steps not yet)
 
 An `icons` target recolours a whole icon theme (freedesktop icon theme: a
 folder with `index.theme`). Measured on the themes of a test machine:
@@ -425,7 +425,10 @@ writing of one result:
   with no gap to cut at. A theme whose folder uses the colour scheme (Breeze:
   `ColorScheme-Accent`) sends no literal colour to it; a theme without a folder
   icon (klassy: it inherits breeze's) uses the text rule. `dominant` keeps the
-  text rule, `single` only a theme of one saturated colour.
+  text rule, `single` only a theme of one saturated colour. Each folder colour
+  keeps its lightness offset (Oklab) from the most used one, as a `shade` that
+  `text_lookup` applies to the accent: all at the plain accent, a folder's back,
+  front and emblem melted into one colour (Adwaita's home emblem vanished).
 - **Themes built on another** (Papirus-Dark and Papirus-Light link folders to
   `../Papirus`): the sibling is recoloured in the same build, written beside the
   result under its own name, with the links pointing to it and one colour table
