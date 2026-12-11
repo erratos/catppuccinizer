@@ -26,7 +26,7 @@ from PIL import Image
 from ...core.detect import DEFAULT_SEPARATION, UI_GROUP, detect_group, detect_params
 from ...core.mapping import (apply_maps, background_of, colour_report, note_accent_ignored,
                              print_colours, uses_accent)
-from ...core.palette import ACCENTS, FLAVOR_TITLES, PALETTES, color_args, rgb
+from ...core.palette import ACCENTS, FLAVOR_TITLES, FLAVORS, PALETTES, color_args, rgb
 from ...core.naming import output_name, planned, slug
 from ...core.options import PREVIEW_ANIMATION, Option, previewing, step
 from ...core.parts import accent_sets, check_parts, note_unused
@@ -125,7 +125,8 @@ class PlymouthTarget(Target):
 
 OPTIONS = [
     Option("themes", label="Themes", nargs="*", default=[], metavar="THEME", accept="dir",
-           empty="the theme in use is recoloured",
+           empty="the theme in use is recoloured (when it is a catppuccinizer result, the "
+                 "theme it was made from)",
            help="installed theme name or theme folder (default: the theme in use)"),
     Option("--no-status", label="No -status variant", switch=True, help="skip the -status variants"),
     SEPARATION.replace(when={}),
@@ -520,9 +521,24 @@ def find_theme(arg):
                      "name: see --list)")
 
 
+def made_from(name):
+    """The installed theme a catppuccinizer result was made from, read in its name
+    (catppuccin-<flavour>-<theme>[-<accent>][-…]), or None. The longest installed name
+    that fits: cachyos-bootanimation rather than cachyos."""
+    m = re.fullmatch(rf"catppuccin-(?:{'|'.join(FLAVORS)})-(.+)", name)
+    if not m:
+        return None
+    rest = m.group(1)
+    fits = [d.name for d in theme_folders(INSTALL_DIR, "*.plymouth")
+            if not d.name.startswith("catppuccin-")
+            and (rest == slug(d.name) or rest.startswith(slug(d.name) + "-"))]
+    return max(fits, key=len, default=None)
+
+
 def themes_of(a):
     """The themes given, or the theme in use; when that one is a catppuccinizer
-    result, the theme it replaced (recolouring a recolour makes no sense)."""
+    result, the theme it replaced, else the one its name says it was made from
+    (recolouring a recolour makes no sense)."""
     if a.themes:
         return a.themes
     name, note = default_theme(), ""
@@ -531,10 +547,14 @@ def themes_of(a):
                          "(an installed theme name, a folder; see --list)")
     state = System.load_state(state_file("plymouth", system=True))
     if name in state.get("installed", []) or name.startswith("catppuccin-"):
-        if not state.get("previous"):
-            raise SystemExit(f"The theme in use, {name}, is a catppuccinizer result: give the "
-                             "theme to recolour (see --list)")
-        name, note = check_name(state["previous"], "theme name"), f" (before {name})"
+        if state.get("previous"):
+            name, note = check_name(state["previous"], "theme name"), f" (before {name})"
+        elif original := made_from(name):
+            name, note = check_name(original, "theme name"), f" ({name} was made from it)"
+        else:
+            raise SystemExit(f"The theme in use, {name}, is a catppuccinizer result, and the "
+                             "theme it was made from is not installed: give the theme to "
+                             "recolour (a folder, an installed theme name; see --list)")
     if not hasattr(a, "_announced"):
         print(f"Theme in use: {name}{note}")
         a._announced = True

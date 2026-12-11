@@ -143,7 +143,8 @@ class Installed(Tmp):
 
     def test_plymouth_theme_in_use(self):
         """No theme given: the theme in use; installed themes by name; a catppuccinizer
-        result in use: the theme it replaced, or a clear message."""
+        result in use: the theme it replaced, else the installed one its name says it was
+        made from, or a clear message."""
         import argparse
         import json
         shutil.copytree(FIXTURES / "glow_mini", self.tmp / "glow_mini")
@@ -161,13 +162,21 @@ class Installed(Tmp):
         self.assertIn("Theme in use: glow_mini", out.getvalue())
         self.assertEqual(plymouth.themes_of(argparse.Namespace(themes=["x"])), ["x"])
         (self.tmp / "state").mkdir()
-        with mock.patch.object(plymouth, "default_theme", return_value="catppuccin-mocha-glow"):
-            with self.assertRaises(SystemExit) as e:
+        shutil.copytree(FIXTURES / "glow_mini", self.tmp / "catppuccin-mocha-glow-mini-mauve")
+        in_dir = mock.patch.object(plymouth, "INSTALL_DIR", str(self.tmp))
+        with in_dir, mock.patch.object(plymouth, "default_theme",
+                                       return_value="catppuccin-mocha-glow-mini-mauve"), \
+                contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(plymouth.themes_of(argparse.Namespace(themes=[])), ["glow_mini"])
+        self.assertIn("glow_mini (catppuccin-mocha-glow-mini-mauve was made from it)", out.getvalue())
+        with in_dir, mock.patch.object(plymouth, "default_theme", return_value="catppuccin-mocha-glow"):
+            with self.assertRaises(SystemExit) as e:         # glow is not installed here
                 plymouth.themes_of(argparse.Namespace(themes=[]))
-            self.assertIn("catppuccinizer result", str(e.exception))
+            self.assertIn("catppuccinizer result, and the theme it was made from is not "
+                          "installed", str(e.exception))
             (self.tmp / "state/plymouth.json").write_text(json.dumps(
                 {"installed": ["catppuccin-mocha-glow"], "previous": "bgrt"}))
-            with contextlib.redirect_stdout(io.StringIO()):
+            with contextlib.redirect_stdout(io.StringIO()):     # what it replaced comes first
                 self.assertEqual(plymouth.themes_of(argparse.Namespace(themes=[])), ["bgrt"])
 
     def test_ksplash(self):

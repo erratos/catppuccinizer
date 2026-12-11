@@ -662,8 +662,9 @@ function sourceField(o) {
     const kids = [h("div", { class: "label" }, h("span", {}, nice(o)), o.multiple ? h("span", {}, list.length ? `${list.length} selected` : "") : null),
       list.length ? items : null, buttons,
       h("p", { class: "hint" }, o.help, !list.length && def && def !== "None" && !/\(default/.test(o.help) ? [" — empty: ", h("code", {}, def)] : null),
-      // what nothing chosen does, said plainly while nothing is chosen (Option.empty)
-      !list.length && o.empty ? h("p", { class: "emptynote" }, h("b", {}, "Nothing chosen: "), o.empty, ".") : null];
+      // what nothing chosen does, said plainly while nothing is chosen (Option.empty);
+      // hidden while the command says it cannot run (updateCommand), so the two never disagree
+      !list.length && o.empty ? h("p", { class: "emptynote" + (S.btnErr.build ? " hidden" : "") }, h("b", {}, "Nothing chosen: "), o.empty, ".") : null];
     if (takesImages(o)) {
       const drop = h("div", { class: "drop" }, "Drop images here");
       drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("over"); });
@@ -1153,7 +1154,11 @@ async function updateCommand() {
     : `Build writes into ${tidy(r.out)}${$("sudo").checked ? " (with sudo, handed back to you)" : ""}: nothing installed.`;
   $("err").classList.toggle("hidden", !r.error);
   $("err").replaceChildren("⚠ ", r.error || "");
-  if (!S.hover) { S.btnErr.build = r.error || null; updateButtons(); scheduleNames(); }
+  if (!S.hover) {
+    S.btnErr.build = r.error || null;
+    document.querySelectorAll(".emptynote").forEach((n) => n.classList.toggle("hidden", !!r.error));
+    updateButtons(); scheduleNames();
+  }
 }
 // The previews and the step buttons: each one asks the command line what its own command
 // would say (--preview-animation without an animation, --install with several accents…);

@@ -271,7 +271,7 @@ the whole boot waits for it. `default` removes the drop-in.
 
 | Option | Default | Meaning |
 |---|---|---|
-| `THEME …` | the theme in use | installed theme name(s) or theme folder(s); when the theme in use is a catppuccinizer result, the one it replaced |
+| `THEME …` | the theme in use | installed theme name(s) or theme folder(s); when the theme in use is a catppuccinizer result, the one it replaced (else the installed theme its name says it was made from: `catppuccin-mocha-spinfinity-red` → `spinfinity`) |
 | `-f, --flavor` | `mocha` | `latte`, `frappe`, `macchiato`, `mocha` or `all` |
 | `-a, --accent` | `all` | accent(s) for colours mapped to `accent`, or `all`; `GROUP=ACCENT` / `bar=ACCENT` for one [part](colours.md#parts-an-accent-each) (the progress bar: `-status` variants, two-step bar) |
 | `-m, --map` | | `[GROUP.]NAME=TARGET …` overrides for this run |
