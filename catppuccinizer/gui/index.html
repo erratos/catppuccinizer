@@ -54,6 +54,15 @@ main { max-width: 1440px; margin: 0 auto; padding: 20px; display: grid; gap: 20p
 .side { position: sticky; top: 72px; max-height: calc(100vh - 88px); overflow-y: auto; scrollbar-width: thin; border-radius: var(--radius); }
 @media (max-width: 1000px) { .side { position: static; max-height: none; overflow: visible; } }
 .intro { color: var(--subtext0); margin: 0; }
+.card > h2 .state { margin-left: auto; text-transform: none; letter-spacing: 0; font-weight: 500; font-size: 12px; }
+.card > h2 .state.ok { color: var(--green); }
+.card > h2 .state.todo { color: var(--yellow); }
+.card > h2 .state.note { color: var(--overlay1); }
+.next { margin: 0 0 12px; padding: 8px 12px; border-radius: 9px; background: var(--crust); font-size: 13px; color: var(--subtext1); }
+.next b { color: var(--accent); }
+.cmdfold { margin-top: 8px; }
+.cmdfold > summary { cursor: pointer; color: var(--subtext0); font-size: 12.5px; }
+.cmdfold[open] > summary { margin-bottom: 6px; }
 .intro b { color: var(--text); }
 
 .card { background: var(--mantle); border: 1px solid var(--surface0); border-radius: var(--radius); padding: 16px 18px; }
@@ -388,7 +397,8 @@ dialog::backdrop { background: rgba(0,0,0,.55); backdrop-filter: blur(2px); }
         <span class="hint" id="livestatus" style="margin:0"></span></div>
     </section>
     <section class="card">
-      <h2>Command</h2>
+      <h2>Run</h2>
+      <p class="next hidden" id="next"></p>
       <!-- the buttons come first: what changes length below (command, errors) cannot move them -->
       <div class="actions first" id="mainbtns">
         <span class="previews" id="previewbtns"></span>
@@ -399,7 +409,9 @@ dialog::backdrop { background: rgba(0,0,0,.55); backdrop-filter: blur(2px); }
       <p class="hint dest" id="destline"><span id="dest"></span> <a href="#" id="outtoggle" class="hidden">Change…</a></p>
       <div id="outfold" class="hidden"></div>
       <p class="hint hidden" id="systemlink"></p>
-      <div class="cmd" id="cmd"><span id="cmdtext"></span><button class="btn ghost small copy" id="copy" title="Copy the command">Copy</button></div>
+      <details class="cmdfold" id="cmdfold"><summary>Equivalent command</summary>
+        <div class="cmd" id="cmd"><span id="cmdtext"></span><button class="btn ghost small copy" id="copy" title="Copy the command">Copy</button></div>
+      </details>
       <div class="err hidden" id="err"></div>
       <div class="names hidden" id="names"></div>
       <div class="warn hidden" id="sudowarn"></div>
@@ -492,7 +504,7 @@ const TOKEN = new URLSearchParams(location.search).get("t") || "";
 const $ = (id) => document.getElementById(id);
 const S = { schema: null, target: null, values: {}, sudo: {}, dry: {}, page: {}, outOpen: false, colourEdit: {}, hover: null, job: null, since: 0, cmd: null, lastOut: null,
             colourCache: new Map(), colourError: null, colourSeq: 0, colourLoading: null, names: null, namesSeq: 0, helpOpen: new Set(),
-            btnErr: {}, btnCmd: {}, stepArgs: {}, parts: {}, live: null, liveBusy: false, livePending: false, liveImage: {},
+            btnErr: {}, btnCmd: {}, built: {}, accentUnused: false, stepArgs: {}, parts: {}, live: null, liveBusy: false, livePending: false, liveImage: {},
             settings: {}, several: {} };
 
 // ------------------------------------------------------------------ helpers
@@ -586,6 +598,7 @@ const cur = () => S.schema.targets.find((t) => t.name === S.target);
 const vals = () => (S.values[S.target] ||= {});
 const opt = (dest) => cur().options.find((o) => o.dest === dest);
 function setVal(dest, v, rerender = false) {
+  delete S.built[S.target];               // the result built no longer matches the form
   const empty = v === undefined || v === null || v === "" || (Array.isArray(v) && !v.length);
   // flavour and accent are shared by every target: pick Mocha / mauve once
   for (const V of SHARED.has(dest) ? Object.values(S.values) : [vals()]) { if (empty) delete V[dest]; else V[dest] = v; }
@@ -685,7 +698,7 @@ function renderTabs() {
 
 function render() {
   const t = cur(), form = $("form");
-  const intro = h("p", { class: "intro" }, h("b", {}, t.name), " — ", t.summary || t.help);
+  const intro = h("p", { class: "intro" }, h("b", {}, t.name), " — ", flowSentence(t));
   const sys = hasSystem(), page = sys ? (S.page[S.target] || "theme") : "theme";
   const cards = [sys ? pageTabs(page) : null, intro];
   let n = 0;
@@ -732,7 +745,54 @@ function render() {
   refreshVisibility();
 }
 function card(n, title, body) {
-  return h("section", { class: "card" }, h("h2", {}, n ? h("span", { class: "n" }, n) : null, title), ...[body].flat());
+  return h("section", { class: "card", "data-card": title }, h("h2", {}, n ? h("span", { class: "n" }, n) : null, title,
+    n ? h("span", { class: "state" }) : null), ...[body].flat());
+}
+// ------------------------------------------------------------------ the guide line
+// What the target does, from what it can do: previews, steps (sudo or not), settings.
+function flowSentence(t) {
+  // the summary's first clause ("Recolour a Plymouth theme: the one in use…" → its start)
+  const what = (t.summary || t.help).replace(/\s*\([^)]*\)/g, "").split(/: /)[0].replace(/\.$/, "");
+  const sudo = steps().some((o) => o.sudo === "run");
+  const doing = [previews().length ? "preview the result here" : null, `build it into a folder`,
+    steps().length ? `then install it${sudo ? " (asks for your password)" : ""}` : null].filter(Boolean);
+  return `${what[0].toUpperCase()}${what.slice(1)}: ${doing.join(", ")}`
+    + (t.has_settings ? "; how it is shown is set in the System tab too." : ".");
+}
+// Each numbered card says whether it is ready (✓) or what it lacks; the top of the right
+// column says what can be done next. Read from what the page already knows (the command
+// line's answer for each button, the analysis), after each of them.
+function updateFlow() {
+  const t = cur(), build = S.btnErr.build, invite = invitation(build) || (build?.startsWith("Choose ") ? build : null);
+  const state = (title, text, kind = "ok") => {
+    const el = document.querySelector(`#form [data-card="${title}"] > h2 .state`);
+    if (el) { el.className = "state " + kind; el.textContent = text; }
+  };
+  const src = t.options.find((o) => o.role === "source");
+  if (src) state("Source", invite ? `choose ${nice(src).toLowerCase()}` : build && /see --list|not found|give /i.test(build) ? "see the message on the right"
+    : sourceChosen() ? "✓" : "✓ default", invite || (build && /see --list|not found|give /i.test(build)) ? "todo" : "ok");
+  state("Colours", S.accentUnused ? "✓ · the accent is not used" : "✓", S.accentUnused ? "note" : "ok");
+  const mOff = opt("method") && offReason(opt("method"));
+  state("Method", mOff ? "not used now" : "✓", mOff ? "note" : "ok");
+  const noEffect = [...document.querySelectorAll('#form [data-card="Options"] .opt.set.off')].length;
+  state("Options", noEffect ? `${noEffect} without effect` : "✓", noEffect ? "note" : "ok");
+  // next
+  const next = $("next"), busy = S.job && !S.job.done;
+  const ok = (k) => !S.btnErr[k];
+  const go = (text, page) => h("a", { href: "#", onclick: (e) => { e.preventDefault(); showPage(page); window.scrollTo({ top: 0, behavior: "smooth" }); } }, text);
+  let line = null;
+  if (busy) line = null;
+  else if (invite) line = [h("b", {}, "Next: "), `choose ${nice(src).toLowerCase()} (card 1, Source).`];
+  else if (build) line = [h("b", {}, "First: "), "the message below says what to change."];
+  else if (S.built[S.target] && hasSystem() && ["install", "apply"].some((s) => opt(s) && ok(s)))
+    line = [h("b", {}, "Built. "), "Ready to install: ", go("System tab", "system"), "."];
+  else if (S.built[S.target]) line = [h("b", {}, "Built. "), "Open the folder below, or change something and build again."];
+  else {
+    const p = previews().filter((o) => ok(o.dest)).map((o) => o.label);
+    line = [h("b", {}, "Next: "), [...p, "Build"].join(" or "), "."];
+  }
+  next.classList.toggle("hidden", !line);
+  next.replaceChildren(...(line || []));
 }
 // ------------------------------------------------------------------ theme / system
 // Targets with system steps or settings get two tabs: Theme (what is made) and System
@@ -942,6 +1002,7 @@ function renderSummary() {
   // one item without colours of its own (Limine's menu): what the analysis says of it
   if (!bits.length && r.items.length === 1 && r.items[0].note) bits.push(r.items[0].note);
   const used = !t.default_accent.length || !!t.accent_also || r.items.some(usesAccent);
+  if (S.accentUnused !== !used) { S.accentUnused = !used; updateFlow(); }
   const fixes = [];
   if (!used) {
     if (remap.some((it) => withAdded(it).length)) fixes.push(h("button", { class: "btn small fix", onclick: () => { toggleColourEdit(true); S.addMap && S.addMap("", "accent"); } }, "Map a colour to the accent…"));
@@ -1521,6 +1582,7 @@ function paintButtons() {
   blocked($("blockedmain"), previews().map((o) => [o.dest, o.label]), busy, S.btnErr.build);
   blocked($("blockedsteps"), steps().map((o) => [o.dest, label(o)]), busy);
   blocked($("blockedconf"), opt("configure") ? [["configure", "Configure"]] : [], busy);
+  updateFlow();
 }
 // The reasons of the greyed buttons, one line per reason ("Install, Apply: …") with the
 // fix when one is known (fixFor). Not while a run goes on: that is said in the status.
@@ -1684,6 +1746,7 @@ async function run(step, confirmed = false) {
   const r = await api("/api/run", act);
   if (r.error) { toast(r.error); if (confirmed) setStatus("fail", `${label(opt(step))}: ${r.error}`); return; }
   S.job = { id: r.job, done: false, out: r.out, step, check, lines: [] }; S.since = 0; S.accentIgnored = false;
+  updateFlow();
   $("log").replaceChildren(); $("results").replaceChildren();
   $("prog").style.width = ""; $("prog").classList.add("indet");
   setStatus("run", isPreview(step) ? `${label(opt(step))}…` : check ? `${label(opt(step))}: checking what it would change (dry run)…`
@@ -1713,6 +1776,7 @@ async function poll() {
   setStatus(r.code === 0 ? "ok" : "fail", r.code === 0 ? `Done — ${r.outputs.length} ${r.outputs.length === 1 ? "item" : "items"} written`
     + (S.accentIgnored ? " · the accent was ignored (see the notes in the output)" : "") : `Failed (exit code ${r.code})`);
   S.lastOut = r.out;
+  if (r.code === 0 && !S.job.step && !S.job.check) S.built[S.target] = true;
   $("openout").classList.toggle("hidden", !r.outputs.length);
   renderResults(r.outputs || []);
   updateCommand();

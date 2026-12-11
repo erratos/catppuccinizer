@@ -24,6 +24,14 @@ without your choices. `--port N` picks the port (`0`: any free one),
 
 1. **Target**: the tabs at the top (`image`, `plymouth`, `limine`, `ksplash`,
    `lut`, `grub`, and your [TOML targets](architecture.md#declarative-targets-toml)).
+   Under them, one sentence says what the target does, from what it can do
+   (previews, steps, settings): *Recolour a Plymouth theme: preview the result
+   here, build it into a folder, then install it (asks for your password)*.
+   Each numbered card says on its right whether it is ready (✓, *✓ default*
+   for a source left to its default) or what it lacks (*choose images*), and
+   the top of the *Run* card says what can be done next: *Next: Preview image
+   or Build*, then *Built. Ready to install: System tab* once Build has run
+   (until the form changes).
 2. **Source**, from three places, a button each (or type a path):
    - *System locations…*: what this computer has, in sections, with what the
      system uses now marked *in use*; a section that cannot be read (an ESP
@@ -130,9 +138,10 @@ without your choices. `--port N` picks the port (`0`: any free one),
    alone writes into the current folder (`./images`), which for a GUI started
    from a launcher would be the home.
 
-The *Command* box always shows the exact `catppuccinize …` line the page runs,
-with the error the command line would give when something is missing (hover a
-step button to see its own command). Copy it to script the same thing later.
+**Equivalent command**, folded under the buttons, shows the exact
+`catppuccinize …` line the page runs (point at a button to see its own; its
+tooltip ends with it too). Copy it to script the same thing later. Under it,
+the error the command line would give when something is missing.
 Under it, the files and folders **Build** would write are listed as you change
 the options (`catppuccinize … --names`); those already there are marked
 *replaced*.

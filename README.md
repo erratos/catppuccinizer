@@ -83,8 +83,12 @@ leaves your computer, nothing more to install.
   it would change; the password for `sudo` is asked by a graphical prompt.
   There too, a *System settings* card shows and changes how the theme is
   displayed (timeout, resolution, delay…).
-- **Command**: the exact `catppuccinize …` line the page runs, and the files
-  *Build* would write, are shown as you go: copy it to script the same thing.
+- **Guided**: each card says whether it is ready or what it lacks, and the
+  top of the right column what to do next (*Preview image or Build*, then
+  *Ready to install*).
+- **Command**: the files *Build* would write are listed as you go, and the
+  exact `catppuccinize …` line the page runs is one click away (*Equivalent
+  command*): copy it to script the same thing.
 
 More in the [GUI guide](docs/gui.md).
 
