@@ -1,5 +1,6 @@
 """Where things live: cache, restore state, and sudo-aware file ownership."""
 import os
+import re
 import shutil
 import stat
 import time
@@ -47,6 +48,25 @@ def config_dir():
     ~/.config/catppuccinizer, the invoking user's under sudo."""
     base = os.environ.get("XDG_CONFIG_HOME")
     return Path(base if base else user_home() / ".config") / "catppuccinizer"
+
+
+def user_dir(name, fallbacks=()):
+    """A folder of the user's, as xdg-user-dirs names it (name: PICTURES, DOWNLOAD…), read
+    from user-dirs.dirs (XDG_PICTURES_DIR="$HOME/Images"); else the first of fallbacks
+    (relative to the home) that exists; else None. Only an existing folder."""
+    home = user_home()
+    conf = Path(os.environ.get("XDG_CONFIG_HOME") or home / ".config") / "user-dirs.dirs"
+    try:
+        for line in conf.read_text(errors="replace").splitlines():
+            m = re.fullmatch(rf'\s*XDG_{name}_DIR="(\$HOME/[^"]*|/[^"]*)"\s*', line)
+            if m:
+                p = Path(m.group(1).replace("$HOME", str(home), 1))
+                # "$HOME/" means "not set" (xdg-user-dirs disables a folder so)
+                if p.is_dir() and p != home:
+                    return p
+    except OSError:
+        pass
+    return next((home / f for f in fallbacks if (home / f).is_dir()), None)
 
 
 def state_file(target, system=False):

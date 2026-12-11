@@ -193,6 +193,7 @@ input[type=range] { accent-color: var(--accent); width: 100%; }
 .cmd b { color: var(--accent); font-weight: 600; }
 .cmd .copy { position: absolute; top: 6px; right: 6px; }
 .err { color: var(--red); font-size: 13px; margin: 8px 0 0; display: flex; gap: 6px; }
+.err.invite { color: var(--subtext1); }
 .warn { color: var(--yellow); font-size: 13px; margin: 8px 0 0; }
 .actions { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; align-items: center; }
 .actions .sp { flex: 1; }
@@ -220,6 +221,10 @@ input[type=range] { accent-color: var(--accent); width: 100%; }
 @keyframes pulse { 50% { opacity: .35; } }
 .progress { height: 4px; background: var(--surface0); border-radius: 2px; overflow: hidden; }
 .progress i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .3s; }
+/* a run that has not said how far it is (no "N/M images" line): a bar that goes back and forth */
+.progress i.indet { width: 30%; transition: none; animation: indet 1.4s ease-in-out infinite alternate; }
+@keyframes indet { from { transform: translateX(-100%); } to { transform: translateX(333%); } }
+@media (prefers-reduced-motion: reduce) { .progress i.indet { animation: none; width: 100%; opacity: .35; } }
 .log { background: var(--crust); border-radius: 10px; padding: 10px 12px; font: 12px/1.5 var(--mono); height: 260px; overflow: auto;
        white-space: pre-wrap; word-break: break-word; color: var(--subtext0); margin-top: 8px; }
 .log .c { color: var(--accent); } .log .e { color: var(--red); } .log .o { color: var(--green); } .log .n { color: var(--yellow); }
@@ -428,7 +433,7 @@ dialog::backdrop { background: rgba(0,0,0,.55); backdrop-filter: blur(2px); }
 const TOKEN = new URLSearchParams(location.search).get("t") || "";
 const $ = (id) => document.getElementById(id);
 const S = { schema: null, target: null, values: {}, sudo: {}, dry: {}, hover: null, job: null, since: 0, cmd: null, lastOut: null,
-            colourCache: new Map(), colourSeq: 0, colourLoading: null, names: null, namesSeq: 0, helpOpen: new Set(),
+            colourCache: new Map(), colourError: null, colourSeq: 0, colourLoading: null, names: null, namesSeq: 0, helpOpen: new Set(),
             btnErr: {}, stepArgs: {}, parts: {}, live: null, liveBusy: false, livePending: false, liveImage: {},
             settings: {}, several: {} };
 
@@ -785,22 +790,24 @@ function analysisValues() {
   return v;
 }
 const analysisKey = () => S.target + " " + JSON.stringify(analysisValues()) + ($("sudo").checked ? " sudo" : "");
-const colourResult = () => S.colourCache.get(analysisKey());
+// a failed analysis (a sudo prompt cancelled…) is not cached: it is kept only as the last
+// answer, shown until the source or an analysed option changes, then asked again
+const colourResult = () => S.colourCache.get(analysisKey()) ?? (S.colourError?.key === analysisKey() ? S.colourError.r : undefined);
 const sourceChosen = () => cur().options.some((o) => o.role === "source" && vals()[o.dest] !== undefined);
 let colourTimer = null;
 function scheduleColours(force = false) {
   clearTimeout(colourTimer);
   if (!cur().has_colours) return;
-  if (force || (sourceChosen() && !S.colourCache.has(analysisKey()))) colourTimer = setTimeout(analyseColours, force ? 0 : 500);
+  if (force || (sourceChosen() && !colourResult())) colourTimer = setTimeout(analyseColours, force ? 0 : 500);
   else renderColours();
 }
 async function analyseColours() {
   const key = analysisKey(), seq = ++S.colourSeq, target = S.target;
-  S.colourLoading = key; renderColours();
+  S.colourLoading = key; S.colourError = null; renderColours();
   let r;
   try { r = await api("/api/colours", { target, values: analysisValues(), sudo: $("sudo").checked }); }
   catch (e) { r = { error: String(e.message || e) }; }
-  S.colourCache.set(key, r);
+  if (r.error) S.colourError = { key, r }; else S.colourCache.set(key, r);
   if (seq !== S.colourSeq || target !== S.target) return;
   S.colourLoading = null;
   // the remap editor depends on the result (nothing remappable: hidden)
@@ -817,7 +824,7 @@ function renderColours() {
   const own = S.parts[S.target] || {};
   const sw = (c, part) => h("span", { class: "sw", style: { background: c === "accent" ? p[own[part] || uiAccent()] : (p[c] || c) } });
   const head = [h("div", { class: "label" }, h("span", {}, "Parts and source colours"),
-    h("button", { class: "btn small", disabled: loading, title: "Analyse the source again (catppuccinize … --colours)", onclick: () => { S.colourCache.delete(analysisKey()); scheduleColours(true); } },
+    h("button", { class: "btn small", disabled: loading, title: "Analyse the source again (catppuccinize … --colours)", onclick: () => { S.colourCache.delete(analysisKey()); S.colourError = null; scheduleColours(true); } },
       r ? "Analyse again" : "Analyse")),
     h("p", { class: "hint", style: { marginTop: 0 } }, "What the result is made of, found before any run: each part, what changes it, its own accent if you want one, and the colours -m can change (click one to remap it).")];
   let body;
@@ -1172,8 +1179,17 @@ function renderSteps() {
   $("stepshelp").replaceChildren(...[panel].filter(Boolean));
   paintButtons();
 }
+// A form whose only error is the source still to choose (argparse: "the following
+// arguments are required: IMAGE"): an invitation, in plain colours, not an error.
+function invitation(err) {
+  const src = cur().options.find((o) => o.role === "source");
+  return err && src && !sourceChosen() && /^the following arguments are required: /.test(err)
+    ? `Choose ${nice(src).toLowerCase()} to start (card 1, Source)` : null;
+}
 async function updateCommand() {
   const r = await api("/api/command", action(S.hover));
+  const invite = invitation(r.error);
+  if (invite) r.error = invite;
   S.cmd = r;
   const c = $("cmdtext");
   const parts = (r.command || "").split(" ");
@@ -1184,7 +1200,8 @@ async function updateCommand() {
     : S.hover ? `${label(opt(S.hover))} builds into ${tidy(r.out)} first.`
     : `Build writes into ${tidy(r.out)}${$("sudo").checked ? " (with sudo, handed back to you)" : ""}: nothing installed.`;
   $("err").classList.toggle("hidden", !r.error);
-  $("err").replaceChildren("⚠ ", r.error || "");
+  $("err").classList.toggle("invite", !!invite);
+  $("err").replaceChildren(invite ? "" : "⚠ ", r.error || "");
   if (!S.hover) {
     S.btnErr.build = r.error || null;
     document.querySelectorAll(".emptynote").forEach((n) => n.classList.toggle("hidden", !!r.error));
@@ -1199,7 +1216,7 @@ async function updateButtons() {
   const acts = [...previews().map((o) => o.dest), ...steps().map((o) => o.dest), ...(cur().has_settings ? ["configure"] : [])];
   const answers = await Promise.all(acts.map((a) => api("/api/command", action(a)).catch(() => ({}))));
   if (S.hover) return;
-  acts.forEach((a, i) => { S.btnErr[a] = answers[i].error || null; });
+  acts.forEach((a, i) => { S.btnErr[a] = invitation(answers[i].error) || answers[i].error || null; });
   if (cur().has_settings && !S.btnErr.configure && !settingOpts().some((o) => vals()[o.dest] !== undefined))
     S.btnErr.configure = "change a setting first (or “default” to undo one)";
   paintButtons();
@@ -1303,11 +1320,17 @@ function renderNames() {
   if (r.error) { box.replaceChildren(h("p", { class: "sum" }, "Output names: " + r.error)); return; }
   const base = r.out.replace(/\/$/, "") + "/", n = r.items.length, replaced = r.items.filter((it) => it.exists).length;
   const rel = (p) => (p.startsWith(base) ? p.slice(base.length) : tidy(p));
+  const count = (k, word) => k ? `${k} ${word}${k > 1 ? "s" : ""}` : "";
+  const folders = r.items.filter((it) => it.folder).length;
+  const what = [count(folders, "folder"), count(n - folders, "file")].filter(Boolean).join(" and ");
+  // all there already: said once, not with a badge on each line
+  const all = n > 0 && replaced === n;
   box.replaceChildren(
-    h("p", { class: "sum" }, n ? `${n} ${n > 1 ? "items" : "item"} written` : "Nothing would be written",
-      replaced ? h("span", { style: { color: "var(--yellow)" } }, ` · ${replaced} already there, replaced`) : null),
+    h("p", { class: "sum" }, n ? `Build will write ${what}` : "Build would write nothing",
+      replaced ? h("span", { style: { color: "var(--yellow)" } },
+        all ? ` · ${n > 1 ? "all" : "it is"} already there: replaced` : ` · ${replaced} already there, replaced`) : null),
     n ? h("ul", {}, r.items.map((it) => h("li", { title: it.path }, (it.folder ? "📁 " : "📄 ") + rel(it.path) + (it.folder ? "/" : ""),
-      it.exists ? h("span", { class: "badge" }, "replaced") : null))) : null);
+      it.exists && !all ? h("span", { class: "badge" }, "replaced") : null))) : null);
 }
 
 // --------------------------------------------------------------------- run
@@ -1319,7 +1342,7 @@ async function run(step) {
   if (r.error) { toast(r.error); return; }
   S.job = { id: r.job, done: false, out: r.out, step }; S.since = 0; S.accentIgnored = false;
   $("log").replaceChildren(); $("results").replaceChildren();
-  $("prog").style.width = "0"; setStatus("run", isPreview(step) ? `${label(opt(step))}…` : step ? `${label(opt(step))}${S.dry[S.target] ? " (dry run)" : ""}…` : "Building…");
+  $("prog").style.width = ""; $("prog").classList.add("indet"); setStatus("run", isPreview(step) ? `${label(opt(step))}…` : step ? `${label(opt(step))}${S.dry[S.target] ? " (dry run)" : ""}…` : "Building…");
   $("stopbtn").classList.remove("hidden"); $("openout").classList.add("hidden");
   updateCommand(); poll();
 }
@@ -1334,11 +1357,14 @@ async function poll() {
   if (atEnd) log.scrollTop = log.scrollHeight;
   if (!r.done) { setTimeout(poll, 350); return; }
   S.job.done = true;
+  if (r.code !== 0) [...log.children].reverse().find((d) => d.textContent.trim())?.classList.add("e");
   if (S.names) { S.names.stale = true; scheduleNames(); }   // what exists has changed
   if (S.job.step === "configure" && r.code === 0) loadSettings(true);
   $("stopbtn").classList.add("hidden");
-  $("prog").style.width = r.code === 0 ? "100%" : $("prog").style.width;
-  setStatus(r.code === 0 ? "ok" : "fail", r.code === 0 ? `Done — ${r.outputs.length} item(s) written`
+  const known = !$("prog").classList.contains("indet");
+  $("prog").classList.remove("indet");
+  $("prog").style.width = r.code === 0 ? "100%" : known ? $("prog").style.width : "0";
+  setStatus(r.code === 0 ? "ok" : "fail", r.code === 0 ? `Done — ${r.outputs.length} ${r.outputs.length === 1 ? "item" : "items"} written`
     + (S.accentIgnored ? " · the accent was ignored (see the notes in the output)" : "") : `Failed (exit code ${r.code})`);
   S.lastOut = r.out;
   $("openout").classList.toggle("hidden", !r.outputs.length);
@@ -1348,12 +1374,14 @@ async function poll() {
 function logLine(line) {
   let cls = "";
   if (line.startsWith("$ ")) cls = "c";
-  else if (/\b(error:|Error\b|Traceback|failed|not found|unknown|cannot|denied)/i.test(line) && !/fit error/.test(line)) cls = "e";
+  // red: only what is an error for sure (argparse's "error:", a traceback); the last line
+  // of a failed run is marked when it ends (poll)
+  else if (/\berror:|^Traceback/.test(line)) cls = "e";
   else if (/\bnote:/.test(line)) cls = "n";
   else if (/->|installed|updated|done/i.test(line)) cls = "o";
   if (/note: accent ignored/.test(line)) S.accentIgnored = true;
   const pr = line.match(/(\d+)\/(\d+) images/);
-  if (pr) $("prog").style.width = `${Math.round(100 * pr[1] / pr[2])}%`;
+  if (pr) { $("prog").classList.remove("indet"); $("prog").style.width = `${Math.round(100 * pr[1] / pr[2])}%`; }
   return h("div", { class: cls }, line);
 }
 function renderResults(list) {

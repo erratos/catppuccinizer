@@ -23,6 +23,14 @@ def message(*argv):
 
 
 class Errors(unittest.TestCase):
+    def test_python_m(self):
+        """python -m catppuccinizer is the catppuccinize command."""
+        import subprocess
+        r = subprocess.run([sys.executable, "-B", "-m", "catppuccinizer", "--version"],
+                           cwd=Path(__file__).resolve().parent.parent, capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertTrue(r.stdout.startswith("catppuccinizer "), r.stdout)
+
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="catppuccinizer-test-"))
         (self.tmp / "fake.png").write_text("not an image")

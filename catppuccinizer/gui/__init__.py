@@ -44,7 +44,7 @@ from ..cli import GUI_PORT as PORT, GUI_PORT_HELP
 from ..core.palette import ACCENTS, FLAVOR_TITLES, FLAVORS, PALETTES, TARGETS
 from ..core.archives import ArchiveError
 from ..core.online import NetworkError, prune_downloads, thumbnail as online_thumbnail
-from ..core.paths import cache_dir, prune
+from ..core.paths import cache_dir, prune, user_dir
 from ..core.options import STEPS, active, analysis, image_file
 from ..core.recolor import NO_ACCENT_METHODS
 from ..core.target import discover
@@ -104,10 +104,11 @@ def schema(targets):
 def places():
     home = Path.home()
     out = [("Home", home), ("Current folder", Path.cwd())]
-    for label, rel in (("Pictures", "Pictures"), ("Images", "Images"), ("Downloads", "Downloads"),
-                       ("Téléchargements", "Téléchargements")):
-        if (home / rel).is_dir():
-            out.append((label, home / rel))
+    # the user's own folders, as xdg-user-dirs names them (~/Images, ~/Téléchargements…)
+    for label, name, fallbacks in (("Pictures", "PICTURES", ("Pictures", "Images")),
+                                   ("Downloads", "DOWNLOAD", ("Downloads", "Téléchargements"))):
+        if p := user_dir(name, fallbacks):
+            out.append((label, p))
     for label, p in (("Plymouth themes", Path("/usr/share/plymouth/themes")),
                      ("Look-and-feel", Path("/usr/share/plasma/look-and-feel")),
                      ("Wallpapers", Path("/usr/share/wallpapers"))):

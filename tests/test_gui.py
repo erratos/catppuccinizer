@@ -299,6 +299,26 @@ class Gui(unittest.TestCase):
             self.assertEqual([o["name"] for o in gui.outputs(out, started)], [theme.name])
 
 
+class Places(unittest.TestCase):
+    """The file browser's places: the user's own folders, as xdg-user-dirs names them."""
+
+    def test_user_dirs(self):
+        with tempfile.TemporaryDirectory() as d:
+            home = Path(d)
+            for f in ("Bilder", "Pictures", "Downloads", ".config"):
+                (home / f).mkdir()
+            env = mock.patch.dict(os.environ, {"HOME": str(home), "XDG_CONFIG_HOME": ""})
+            with env:
+                labels = {p["label"]: p["path"] for p in gui.places()}
+                self.assertEqual(labels["Pictures"], str(home / "Pictures"))     # no file: the usual names
+                (home / ".config/user-dirs.dirs").write_text(
+                    '# written by xdg-user-dirs-update\nXDG_PICTURES_DIR="$HOME/Bilder"\n'
+                    'XDG_DOWNLOAD_DIR="$HOME/"\n')                               # "$HOME/": not set
+                labels = {p["label"]: p["path"] for p in gui.places()}
+            self.assertEqual(labels["Pictures"], str(home / "Bilder"))
+            self.assertEqual(labels["Downloads"], str(home / "Downloads"))
+
+
 class Port(unittest.TestCase):
     """The same port at each start, so the page finds its saved settings again; a free
     one when it is taken."""
