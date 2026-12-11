@@ -75,6 +75,12 @@ recoloured with the `lut` method gives one file per flavour. Examples:
 `catppuccin-mocha-wall.jpg`, `catppuccin-mocha-rings-2-mauve/`,
 `catppuccin-mocha-limine-peach/`, `catppuccin-mocha-lut.cube`.
 
+Several images never share a name: when two have the same one, the extension
+is added (`a.png`, `a.jpg` → `a-png`, `a-jpg`), else the folders that tell
+them apart (`x/a.png`, `y/a.png` → `x-a`, `y-a`). That name is also the part
+`-a NAME=ACCENT` gives an accent to (`--colours` lists them). An image given
+twice (on its own and in its folder) is recoloured once.
+
 `--names` lists what a command would write, without writing anything, and
 marks what already exists (a build replaces it); `--json` for JSON:
 

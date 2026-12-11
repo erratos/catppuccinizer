@@ -30,7 +30,7 @@ from ..core.formats import (anim_frames, anim_info, is_animated, read_text, reco
                             save_animation, write_text)
 from ..core.mapping import (colour_report, note_accent_ignored, print_colours, text_colours,
                             text_lookup, uses_accent)
-from ..core.naming import output_name, planned, slug
+from ..core.naming import output_name, planned, source_names
 from ..core.online import KDE_WALLPAPERS, WALLHAVEN
 from ..core.options import PREVIEW_ANIMATION, Option, previewing
 from ..core.parts import accent_sets, check_parts
@@ -43,14 +43,19 @@ EXTS = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".qoi"} | VECTOR
 
 
 def collect(paths):
-    files = []
+    """The image files of paths (files, folders searched), each file once."""
+    files, seen = [], set()
     for p in map(Path, paths):
         if p.is_dir():
-            files += sorted(f for f in p.rglob("*") if f.suffix.lower() in EXTS)
+            found = sorted(f for f in p.rglob("*") if f.suffix.lower() in EXTS)
         elif p.is_file():
-            files.append(p)
+            found = [p]
         else:
             raise SystemExit(f"Not found: {p}")
+        for f in found:
+            if f.resolve() not in seen:
+                seen.add(f.resolve())
+                files.append(f)
     return files
 
 
@@ -82,20 +87,18 @@ class ImageTarget(Target):
         return wallpaper_sections()
 
     def colours(self, a):
-        files = images(a)
         out = []
-        for path in files:
+        for path, src in images(a).items():
             if path.suffix.lower() in VECTOR:
-                out.append(colour_report(path, "vector", vector_colours(path, a), part=part(path)))
+                out.append(colour_report(path, "vector", vector_colours(path, a), part=src))
             else:
                 out.append(recolor.colour_report(path, *recolor.plan(path, a, verbose=False),
-                                                 part=part(path)))
+                                                 part=src))
         return out
 
     def outputs(self, a):
-        files = images(a)
         out = []
-        for path in files:
+        for path, src in images(a).items():
             animated = path.suffix.lower() not in VECTOR and is_animated(path)
             if a.preview_animation and not animated:
                 continue
@@ -108,8 +111,8 @@ class ImageTarget(Target):
                 ext = (".webp" if a.preview_animation else ".png" if a.preview
                        else path.suffix.lower() if animated else recolor.output_suffix(method, path))
             folder = a.out / "previews" if previewing(a) else a.out
-            out += [planned(folder / f"{output_name(flv, path.stem, name, a.suffix)}{ext}")
-                    for flv in a.flavor for _, name in sets_of(a, path, uses)]
+            out += [planned(folder / f"{output_name(flv, src, name, a.suffix)}{ext}")
+                    for flv in a.flavor for _, name in sets_of(a, src, uses)]
         return out
 
     def build(self, a):
@@ -117,9 +120,9 @@ class ImageTarget(Target):
         if not files:
             raise SystemExit("No images found")
         a.out.mkdir(parents=True, exist_ok=True)
-        for path in files:
+        for path, src in files.items():
             if path.suffix.lower() in VECTOR:
-                self.run_vector(path, a)
+                self.run_vector(path, src, a)
                 continue
             animated = is_animated(path)
             if a.preview_animation and not animated:
@@ -131,8 +134,8 @@ class ImageTarget(Target):
                 note_accent_ignored(a, ignored)
             frames = anim_info(path) if animated else None
             for flv in a.flavor:
-                for _, acc in sets_of(a, path, not ignored):
-                    name = output_name(flv, path.stem, acc, a.suffix)
+                for _, acc in sets_of(a, src, not ignored):
+                    name = output_name(flv, src, acc, a.suffix)
                     if previewing(a):
                         (a.out / "previews").mkdir(exist_ok=True)
                     if a.preview_animation:
@@ -152,7 +155,7 @@ class ImageTarget(Target):
                         dst = recolor.save_image(im, a.out / name, method, path)
                     print(f"  -> {dst}  (Catppuccin {FLAVOR_TITLES[flv]}{' ' + acc if acc else ''})")
 
-    def run_vector(self, path, a):
+    def run_vector(self, path, src, a):
         colors = vector_colours(path, a)
         print(f"{path.name}: vector ({len(colors)} colours)")
         print_colours(colors, show_share=False)
@@ -160,9 +163,9 @@ class ImageTarget(Target):
         if not uses_accent(colors):
             note_accent_ignored(a)
         for flv in a.flavor:
-            for _, acc in sets_of(a, path, uses_accent(colors)):
+            for _, acc in sets_of(a, src, uses_accent(colors)):
                 lookup = text_lookup(colors, flv, acc)
-                name = output_name(flv, path.stem, acc, a.suffix)
+                name = output_name(flv, src, acc, a.suffix)
                 new = recolour_text(text, "svg", lookup)
                 if a.preview:
                     (a.out / "previews").mkdir(exist_ok=True)
@@ -203,21 +206,18 @@ def vector_colours(path, a):
 
 
 def images(a):
-    """The image files, their parts checked (-a NAME=ACCENT: one image's accent)."""
-    files = collect(a.images)
+    """{image file: its name}, the name being the <source> of its output names and
+    the part it is (core.parts; -a NAME=ACCENT: one image's accent): its file
+    name, or more when two images have the same (core.naming.source_names)."""
+    files = source_names(collect(a.images))
     a.strict_map = len(files) == 1      # with several images, a name may exist in only some
-    check_parts(a, [part(p) for p in files])
+    check_parts(a, list(files.values()))
     return files
 
 
-def part(path):
-    """The part an image is (core.parts): its file name, as in the output names."""
-    return slug(path.stem)
-
-
-def sets_of(a, path, uses):
-    """core.parts.accent_sets of one image (its accent, when it uses one)."""
-    return accent_sets(a, [part(path)] if uses else [])
+def sets_of(a, src, uses):
+    """core.parts.accent_sets of one image, by its name (its accent, when it uses one)."""
+    return accent_sets(a, [src] if uses else [])
 
 
 def svg_preview(src, new_text, dst):

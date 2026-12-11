@@ -100,7 +100,7 @@ tests/
 | `system.which(name)` / `read_text(path)` | a command's absolute path (as root: system folders only); a text file as it is, for a byte-exact rewrite |
 | `options.step(name, help, sudo, explain)` | the option of a system step: `--install`, `--apply`, `--test`, `--restore`; its long text is the common one (`STEP_EXPLAIN`) followed by `explain`, what this target's step does |
 | `options.image_file(image)` | the file of an option's illustration |
-| `naming.output_name(flavor, source, accent, suffix)` / `slug(text)` | the name of every output: `catppuccin-<flavor>-<source>[-<accent>][-<suffix>]` |
+| `naming.output_name(flavor, source, accent, suffix)` / `slug(text)` / `source_names(files)` | the name of every output: `catppuccin-<flavor>-<source>[-<accent>][-<suffix>]`; the `<source>` of several files, each different (extension, then folders, added where two clash) |
 | `naming.planned(path, folder)` | one entry of `outputs()` / `--names` (`exists`: the build would replace it) |
 | `recolor.output_suffix(method, src)` | the extension a recoloured image gets (a LUT keeps an opaque JPEG / WebP) |
 

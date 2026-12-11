@@ -28,6 +28,44 @@ def output_name(flavor, source, accent=None, suffix=""):
     return "-".join(x for x in ("catppuccin", flavor, slug(source), accent, suffix) if x)
 
 
+def source_names(files):
+    """The <source> of each of several files (paths, without the same file twice),
+    each one different: its name without the extension, unless another file has
+    the same; then with its extension (a.png, a.jpg -> a-png, a-jpg), else with
+    as many of its folders as it takes (x/a.png, y/a.png -> x-a, y-a); a number
+    when even that cannot tell them apart. -> {path: name}, in files' order."""
+    files = list(files)
+    depth, ext = dict.fromkeys(files, 0), dict.fromkeys(files, False)
+    deepest = max((len(f.parent.parts) for f in files), default=0)
+
+    def name(f):
+        folders = f.parent.parts[len(f.parent.parts) - depth[f]:] if depth[f] else ()
+        return slug("-".join([*folders, f.stem, *([f.suffix.lstrip(".")] if ext[f] else [])]))
+
+    for _ in range(deepest + 2):
+        groups = {}
+        for f in files:
+            groups.setdefault(name(f), []).append(f)
+        clashes = [g for g in groups.values() if len(g) > 1]
+        if not clashes:
+            return {f: name(f) for f in files}
+        for g in clashes:
+            if not all(ext[f] for f in g) and len({f.suffix.lower() for f in g}) > 1:
+                ext.update(dict.fromkeys(g, True))
+            elif len({f.parent for f in g}) > 1:      # folders tell them apart
+                depth.update({f: min(depth[f] + 1, len(f.parent.parts)) for f in g})
+    # what slug() makes the same (A/a.png, a/a.png): numbered, past the names in use
+    base = {f: name(f) for f in files}
+    used, names = set(base.values()), {}
+    for f in files:
+        n, k = base[f], 1
+        while n in names.values() or (k > 1 and n in used):
+            k += 1
+            n = f"{base[f]}-{k}"
+        names[f] = n
+    return names
+
+
 def suffix_type(value):
     """argparse type of --suffix (core.options.COMMON)."""
     if value and not SAFE.fullmatch(value):
