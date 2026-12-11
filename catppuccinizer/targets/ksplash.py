@@ -53,6 +53,7 @@ PARTS = tuple(p.name for p in FILES)
 class KSplashTarget(Target):
     name = "ksplash"
     help = "recolour a KDE Plasma splash screen"
+    touches = "your Plasma settings: ~/.local/share/plasma/look-and-feel and ksplashrc"
     online = [Ocs("kde-store", 488, "KDE Store: splash screens", marker=MARKER,
                   note="Plasma splash screens with previews, each with its own licence (the "
                        "ones of System Settings, Splash Screen, Get New…)")]

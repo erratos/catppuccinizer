@@ -11,7 +11,7 @@
   --base:#1e1e2e; --mantle:#181825; --crust:#11111b; --surface0:#313244; --surface1:#45475a;
   --surface2:#585b70; --overlay0:#6c7086; --overlay1:#7f849c; --overlay2:#9399b2;
   --subtext0:#a6adc8; --subtext1:#bac2de; --text:#cdd6f4; --accent:#cba6f7; --red:#f38ba8;
-  --green:#a6e3a1; --yellow:#f9e2af; --peach:#fab387; --blue:#89b4fa;
+  --green:#a6e3a1; --yellow:#f9e2af; --peach:#fab387; --blue:#89b4fa; --teal:#94e2d5;
   --on-accent: var(--crust);
   --radius: 12px;
   --mono: ui-monospace, "JetBrains Mono", "Fira Code", "Cascadia Code", Menlo, monospace;
@@ -164,6 +164,17 @@ input[type=range] { accent-color: var(--accent); width: 100%; }
 .badge { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; padding: 1px 6px; border-radius: 4px;
          background: color-mix(in srgb, var(--peach) 22%, transparent); color: var(--peach); }
 .group { margin-top: 14px; border: 1px dashed var(--surface1); border-radius: 10px; padding: 10px 12px; }
+/* Theme / System tabs */
+.ptabs { display: flex; gap: 4px; background: var(--mantle); border: 1px solid var(--surface0); border-radius: 12px; padding: 4px; }
+.ptabs button { flex: 1; border: 0; background: transparent; padding: 8px 12px; border-radius: 9px; cursor: pointer; color: var(--subtext0); font-weight: 600;
+                display: flex; gap: 8px; justify-content: center; align-items: center; }
+.ptabs button:hover { color: var(--text); }
+.ptabs button.on { background: var(--surface0); color: var(--text); }
+.ptabs .ready { width: 8px; height: 8px; border-radius: 50%; background: var(--green); }
+.tag.sudo, .tag.session { font-size: 11.5px; padding: 1px 8px; border-radius: 99px; font-weight: 600; white-space: nowrap; }
+.tag.sudo { background: color-mix(in srgb, var(--red) 18%, transparent); color: var(--red); }
+.tag.session { background: color-mix(in srgb, var(--teal) 18%, transparent); color: var(--teal); }
+.touches { display: flex; gap: 6px 10px; align-items: baseline; flex-wrap: wrap; padding: 10px 12px; border-radius: 9px; background: var(--crust); font-size: 13px; color: var(--subtext1); margin-bottom: 10px; }
 /* the method card: one button per method, each with a few words */
 .methods { display: grid; grid-template-columns: repeat(auto-fit, minmax(105px, 1fr)); gap: 6px; }
 .methods button { border: 1px solid var(--surface1); background: var(--base); border-radius: 9px; padding: 7px 10px; text-align: left; cursor: pointer; }
@@ -371,13 +382,9 @@ dialog::backdrop { background: rgba(0,0,0,.55); backdrop-filter: blur(2px); }
         <button class="btn primary big" id="runbtn" title="Write the result into the output folder, without installing anything">Build</button>
         <label class="check" id="sudobox" title="Run the previews and Build, and the analysis of the source colours, with sudo: to read files only root can read (Limine: the wallpaper on the ESP). The steps marked sudo always use it."><input type="checkbox" id="sudo"> with sudo</label>
       </div>
-      <div class="actions hidden" id="steps"></div>
-      <div class="actions hidden" id="stepopts">
-        <label class="check" id="drybox" title="Build as usual, then only list what the system steps would change (--dry-run); a step marked sudo still asks for the password, to read the system"><input type="checkbox" id="dryrun"> Dry run</label>
-        <span class="sp"></span><span id="stepsq"></span>
-      </div>
-      <div id="stepshelp"></div>
-      <p class="hint dest" id="dest"></p>
+      <p class="hint dest" id="destline"><span id="dest"></span> <a href="#" id="outtoggle" class="hidden">Change…</a></p>
+      <div id="outfold" class="hidden"></div>
+      <p class="hint hidden" id="systemlink"></p>
       <div class="cmd" id="cmd"><span id="cmdtext"></span><button class="btn ghost small copy" id="copy" title="Copy the command">Copy</button></div>
       <div class="err hidden" id="err"></div>
       <div class="names hidden" id="names"></div>
@@ -396,6 +403,16 @@ dialog::backdrop { background: rgba(0,0,0,.55); backdrop-filter: blur(2px); }
     </section>
   </div>
 </main>
+<!-- the system steps' controls, moved into the System tab by render() (kept here while
+     the target has no system steps, so that they always exist) -->
+<div id="parking" class="hidden">
+  <div class="actions hidden" id="steps"></div>
+  <div class="actions hidden" id="stepopts">
+    <label class="check" id="drybox" title="Build as usual, then only list what the system steps would change (--dry-run); a step marked sudo still asks for the password, to read the system"><input type="checkbox" id="dryrun"> Dry run</label>
+    <span class="sp"></span><span id="stepsq"></span>
+  </div>
+  <div id="stepshelp"></div>
+</div>
 
 <dialog id="browser">
   <div class="dlg">
@@ -458,7 +475,7 @@ dialog::backdrop { background: rgba(0,0,0,.55); backdrop-filter: blur(2px); }
 "use strict";
 const TOKEN = new URLSearchParams(location.search).get("t") || "";
 const $ = (id) => document.getElementById(id);
-const S = { schema: null, target: null, values: {}, sudo: {}, dry: {}, hover: null, job: null, since: 0, cmd: null, lastOut: null,
+const S = { schema: null, target: null, values: {}, sudo: {}, dry: {}, page: {}, outOpen: false, hover: null, job: null, since: 0, cmd: null, lastOut: null,
             colourCache: new Map(), colourError: null, colourSeq: 0, colourLoading: null, names: null, namesSeq: 0, helpOpen: new Set(),
             btnErr: {}, stepArgs: {}, parts: {}, live: null, liveBusy: false, livePending: false, liveImage: {},
             settings: {}, several: {} };
@@ -541,7 +558,7 @@ function uiAccent() {
 function applyTheme() {
   const f = uiFlavor(), p = pal(f), r = document.documentElement.style;
   for (const k of ["base","mantle","crust","surface0","surface1","surface2","overlay0","overlay1","overlay2",
-                   "subtext0","subtext1","text","red","green","yellow","peach","blue"]) r.setProperty("--" + k, p[k]);
+                   "subtext0","subtext1","text","red","green","yellow","peach","blue","teal"]) r.setProperty("--" + k, p[k]);
   r.setProperty("--accent", p[uiAccent()] || p.mauve);
   r.setProperty("--on-accent", f === "latte" ? p.base : p.crust);
   document.documentElement.style.colorScheme = f === "latte" ? "light" : "dark";
@@ -654,21 +671,45 @@ function renderTabs() {
 function render() {
   const t = cur(), form = $("form");
   const intro = h("p", { class: "intro" }, h("b", {}, t.name), " — ", t.summary || t.help);
-  const cards = [intro];
+  const sys = hasSystem(), page = sys ? (S.page[S.target] || "theme") : "theme";
+  const cards = [sys ? pageTabs(page) : null, intro];
   let n = 0;
   const sources = t.options.filter((o) => o.role === "source");
   if (sources.length) cards.push(card(++n, "Source", sources.map(sourceField)));
   cards.push(card(++n, "Colours", coloursCard(t, sources.length > 0)));
   if (methodOptions().length) cards.push(card(++n, "Method", h("div", { id: "methodbody" }, methodCard())));
-  const options = t.options.filter((o) => ((o.role === "option" && !isSetting(o)) || (o.role === "common" && !COMMON_WIDGETS.has(o.dest))) && !isMethodOption(o));
+  const options = t.options.filter((o) => ((o.role === "option" && !isSetting(o)) || (o.role === "common" && !COMMON_WIDGETS.has(o.dest)))
+    && !isMethodOption(o) && !isSystemOption(o));
   if (options.length) cards.push(card(++n, "Options", optionsCard(options)));
-  // where, and how the results are named (--suffix)
-  cards.push(card(++n, "Output", [pathField(opt("out"), { placeholder: tidy(t.out), accept: "dir" }),
-    h("p", { class: "hint" }, steps().length ? "Build writes here only; the system is changed by the Install / Apply buttons (try them with Dry run first)."
-      : "Nothing is written outside this folder."),
-    opt("suffix") ? h("div", { class: "opts", style: { marginTop: "10px" } }, optionField(opt("suffix"))) : null]));
-  if (t.has_settings) cards.push(card(++n, "System settings", settingsCard(t)));
+  for (const c of cards.slice(2)) c.dataset.tab = "theme";
+  // the System tab: what the steps change, their buttons, the system settings, the
+  // steps' own options (--esp, --conf)
+  if (sys) {
+    const [kind, words] = sysBadge(), sysOpts = t.options.filter(isSystemOption);
+    const steps_ = steps().length ? card(null, "System steps", [
+      h("div", { class: "touches" }, h("span", { class: "tag " + kind }, words),
+        t.touches ? h("span", {}, `They change ${t.touches}.`) : null,
+        h("span", {}, "Each one first lists what it will change (a dry run) and waits for your OK.")),
+      $("steps"), $("stepopts"), $("stepshelp")]) : null;
+    const settings = t.has_settings ? card(null, "System settings", settingsCard(t)) : null;
+    const adv = sysOpts.length ? h("section", { class: "card" }, h("details", { class: "mgroup", style: { margin: 0, border: 0, padding: 0 }, open: sysOpts.some((o) => givenVal(o.dest)) },
+      h("summary", {}, "Advanced", h("span", { class: "why" }, ` — where the system steps look: ${sysOpts.map(nice).join(", ")}`)),
+      h("div", { class: "opts" }, sysOpts.map(optionField)))) : null;
+    for (const c of [steps_, settings, adv].filter(Boolean)) { c.dataset.tab = "system"; cards.push(c); }
+  } else $("parking").append($("steps"), $("stepopts"), $("stepshelp"));
   form.replaceChildren(...cards.filter(Boolean));
+  showPage(page);
+  // the output folder and --suffix: under Build, folded ("Change…")
+  const outSet = givenVal("out") || givenVal("suffix");
+  $("outfold").replaceChildren(pathField(opt("out"), { placeholder: tidy(t.out), accept: "dir" }),
+    opt("suffix") ? h("div", { class: "opts", style: { marginTop: "8px" } }, optionField(opt("suffix"))) : null);
+  if (outSet) S.outOpen = true;
+  $("outfold").classList.toggle("hidden", !S.outOpen);
+  $("outtoggle").classList.remove("hidden");
+  $("outtoggle").textContent = S.outOpen ? "Hide" : "Change…";
+  $("systemlink").classList.toggle("hidden", !sys);
+  $("systemlink").replaceChildren(sys ? h("a", { href: "#", onclick: (e) => { e.preventDefault(); showPage("system"); window.scrollTo({ top: 0, behavior: "smooth" }); } },
+    `${steps().map(label).concat(t.has_settings ? ["Configure"] : []).join(", ")}: in the System tab`) : "");
   if (t.has_settings) loadSettings();
   renderPreviews(sources.length > 0);
   renderSteps();
@@ -676,7 +717,32 @@ function render() {
   refreshVisibility();
 }
 function card(n, title, body) {
-  return h("section", { class: "card" }, h("h2", {}, h("span", { class: "n" }, n), title), ...[body].flat());
+  return h("section", { class: "card" }, h("h2", {}, n ? h("span", { class: "n" }, n) : null, title), ...[body].flat());
+}
+// ------------------------------------------------------------------ theme / system
+// Targets with system steps or settings get two tabs: Theme (what is made) and System
+// (what changes the computer), each with its own cards.
+const hasSystem = () => steps().length > 0 || cur().has_settings;
+// the options of the system steps besides their buttons (--esp, --conf): System tab
+const isSystemOption = (o) => ["install", "apply", "test", "restore"].includes(o.stage) && o.role === "option";
+// whether the steps ask for the password: all of them (sudo), none (your session), some
+function sysBadge() {
+  const all = [...steps(), opt("configure")].filter(Boolean), n = all.filter((o) => o.sudo === "run").length;
+  return n === all.length ? ["sudo", "sudo · asks your password"] : n === 0 ? ["session", "your session · no password"]
+    : ["sudo", "some steps ask your password (marked sudo)"];
+}
+function pageTabs(page) {
+  const [kind] = sysBadge();
+  return h("div", { class: "ptabs", id: "ptabs" },
+    h("button", { class: page === "theme" ? "on" : "", "data-page": "theme", onclick: () => showPage("theme") }, "Theme"),
+    h("button", { class: page === "system" ? "on" : "", "data-page": "system", onclick: () => showPage("system") }, "System",
+      h("span", { class: "tag " + kind }, kind === "sudo" ? "sudo" : "session"),
+      h("span", { class: "ready hidden", id: "sysready", title: "A step can run with the current choices" })));
+}
+function showPage(page) {
+  S.page[S.target] = page;
+  document.querySelectorAll("#form > [data-tab]").forEach((c) => c.classList.toggle("hidden", c.dataset.tab !== page));
+  document.querySelectorAll("#ptabs button").forEach((b) => b.classList.toggle("on", b.dataset.page === page));
 }
 
 // ------------------------------------------------------------------ source
@@ -988,12 +1054,12 @@ function settingsCard(t) {
   const conf = opt("configure");
   const btn = h("button", { class: "btn", "data-step": "configure", title: conf.help, onclick: () => run("configure"),
     onmouseenter: () => { S.hover = "configure"; updateCommand(); }, onmouseleave: () => { S.hover = null; updateCommand(); } },
-    "Configure", conf.sudo === "run" ? h("span", { class: "badge" }, "sudo") : null);
+    "Configure", conf.sudo === "run" && sysBadge()[1].startsWith("some") ? h("span", { class: "badge" }, "sudo") : null);
   const [q, panel] = helpParts({ dest: "__settings", flags: ["the system settings"] }, () => [h("p", {}, conf.explain || conf.help)]);
   return [
     h("p", { class: "hint" }, "How the result is shown, set in the system's configuration files, apart from the theme. ",
       "Leave a setting empty to keep it; “default” undoes it (what the file had before comes back). ",
-      "Configure writes only these settings: nothing is built (Dry run, under the command, lists the changes)."),
+      "Configure writes only these settings, once you have seen what it will change: nothing is built."),
     h("p", { class: "warn hidden", id: "settingserr" }),
     h("div", { class: "opts" }, settingOpts().map(settingField)),
     h("div", { class: "row settings-actions" }, btn, h("span", { class: "sp" }), q),
@@ -1268,7 +1334,7 @@ function renderSteps() {
   $("stepopts").classList.toggle("hidden", !list.length);
   $("steps").replaceChildren(...list.map((o) => h("span", { class: "stepgroup" }, h("button", { class: "btn" + (o.dest === "restore" ? " danger" : ""), "data-step": o.dest, title: o.help,
     onclick: () => run(o.dest), onmouseenter: () => { S.hover = o.dest; updateCommand(); }, onmouseleave: () => { S.hover = null; updateCommand(); } },
-    label(o), o.sudo === "run" ? h("span", { class: "badge" }, "sudo") : null),
+    label(o), o.sudo === "run" && sysBadge()[1].startsWith("some") ? h("span", { class: "badge" }, "sudo") : null),
     // a step that takes an optional value (--test [SECONDS]): its value next to the button
     o.kind === "optional" ? h("label", { class: "steparg", title: o.help },
       h("input", { type: "number", min: 1, step: 1, value: stepArg(o.dest) ?? "", placeholder: o.const ?? "",
@@ -1339,6 +1405,8 @@ function paintButtons() {
   paint($("runbtn"), "build");
   document.querySelectorAll("#previewbtns button").forEach((b) => paint(b, b.dataset.preview));
   document.querySelectorAll("#steps button, .settings-actions button[data-step]").forEach((b) => paint(b, b.dataset.step));
+  // the System tab's dot: Install or Apply can run with the current choices
+  $("sysready")?.classList.toggle("hidden", !["install", "apply"].some((s) => opt(s) && !S.btnErr[s]));
 }
 
 // ------------------------------------------------------------ live preview
@@ -1766,6 +1834,10 @@ $("copy").onclick = async () => {
   catch { const r = document.createRange(); r.selectNodeContents($("cmdtext")); getSelection().removeAllRanges(); getSelection().addRange(r); toast("Selected: Ctrl+C to copy"); }
 };
 $("runbtn").onclick = () => run(null);
+$("outtoggle").onclick = (e) => {
+  e.preventDefault(); S.outOpen = !S.outOpen;
+  $("outfold").classList.toggle("hidden", !S.outOpen); $("outtoggle").textContent = S.outOpen ? "Hide" : "Change…";
+};
 $("dryrun").onchange = (e) => { S.dry[S.target] = e.target.checked; refreshVisibility(); scheduleCommand(); };
 $("stopbtn").onclick = () => S.job && api("/api/stop", { id: S.job.id });
 $("openout").onclick = () => S.lastOut && api("/api/open", { path: S.lastOut });

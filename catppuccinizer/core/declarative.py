@@ -44,6 +44,7 @@ COMMAND_LIST = ("a list of commands (lists of strings), or of alternatives (list
 SCHEMA = {                 # key: (type, required)
     "": {"name": (STR, True), "help": (STR, True), "description": (STR, False),
          "default_out": (STR, False), "ignore": (STRS, False), "source": (TABLE, True),
+         "touches": (STR, False),
          "parts": (TABLES, True), "install": (TABLE, False), "apply": (TABLE, False),
          "restore": (TABLE, False), "configure": (TABLE, False)},
     "source": {"marker": (STR, True), "search": (STRS, False), "default": (STR, False),
@@ -188,6 +189,7 @@ class TomlTarget(Target):
         self.name, self.help = spec["name"], spec["help"]
         self.description = spec.get("description")
         self.default_out = spec.get("default_out", "themes")
+        self.touches = spec.get("touches")
         self.ignore = tuple(spec.get("ignore", ()))
 
         src = spec["source"]

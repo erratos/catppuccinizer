@@ -1,6 +1,7 @@
 # GRUB target, declared (core.declarative; docs/architecture.md, "Declarative targets").
 name = "grub"
 help = "recolour a GRUB theme"
+touches = "GRUB's themes folder in /boot and /etc/default/grub, then the boot menu (grub-mkconfig)"
 description = """GRUB target: recolour a GRUB theme (theme.txt + images).
 
 A GRUB theme is a folder with theme.txt, images and fonts. The colours written

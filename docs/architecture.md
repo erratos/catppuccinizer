@@ -123,6 +123,8 @@ class SddmTarget(Target):
     name = "sddm"
     help = "recolour an SDDM login theme"
     accent_also = "the menu colours"   # optional: what uses -a even with --method lut
+    touches = "/usr/share/sddm/themes and the theme SDDM uses"   # optional: what the
+                                       # system steps change (the GUI's System tab)
     # unused_common = ("preview",)     # optional: common options that mean nothing here
 
     def options(self):
@@ -484,6 +486,8 @@ help = "recolour a GRUB theme"        # one line for catppuccinize --help
 description = """…"""                 # the long --help (optional)
 default_out = "themes"                # output folder (optional, default "themes")
 ignore = ["*.bak"]                    # files left out of the result (optional)
+touches = "GRUB's themes folder in /boot"  # what the system steps change, in a few words:
+                                      # the GUI's System tab (optional)
 
 [source]
 marker = "theme.txt"                  # glob of a file every theme folder has

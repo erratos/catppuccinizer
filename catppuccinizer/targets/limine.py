@@ -62,6 +62,7 @@ class LimineTarget(Target):
     name = "limine"
     help = "Catppuccin colours + wallpaper for the Limine boot menu"
     links = WALLPAPER_LINKS
+    touches = f"the boot partition (<ESP>/{WALL_DIR}/) and limine.conf"
     online = [WALLHAVEN, KDE_WALLPAPERS]
     accent_also = "the menu colours"
     tips = [

@@ -68,6 +68,11 @@ class Gui(unittest.TestCase):
         # the method card: a few words on each method's button, then what it is for
         self.assertEqual(list(kinds["method"]["choice_help"]), kinds["method"]["choices"])
         self.assertEqual(kinds["method"]["choice_help"]["keys"][0], "flat art")
+        # the System tab says what the steps change; a target without steps, nothing
+        touches = {t["name"]: t["touches"] for t in s["targets"]}
+        self.assertIsNone(touches["image"])
+        self.assertIn("limine.conf", touches["limine"])
+        self.assertIn("/etc/default/grub", touches["grub"])          # TOML: its own key
         self.assertNotIn("colours", kinds)               # lists, does not run: not in the form
         self.assertTrue(image["has_colours"])
         self.assertIsNone(image["accent_also"])          # lut: the accents are dimmed

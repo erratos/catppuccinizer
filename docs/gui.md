@@ -113,8 +113,9 @@ without your choices. `--port N` picks the port (`0`: any free one),
    (`--preview-animation`, played in the page), both for the first flavour and
    accent ([previews](colours.md#previews)); **Build** writes
    the result into the output folder, without sudo and without installing
-   anything (the line under the buttons says where). The *Output* card sets
-   the folder and `--suffix`, the word added to the output names. Left empty,
+   anything (the line under the buttons says where). Its **Change…** link
+   unfolds the folder and `--suffix`, the word added to the output names (open
+   by itself when one of them is set). Left empty,
    the folder is `catppuccinizer/images` (`luts`, `themes`) in your Pictures
    folder (`XDG_PICTURES_DIR` of `user-dirs.dirs`: `~/Pictures`, `~/Images`…;
    the home without one), and the command says so with `-o`: the command line
@@ -172,8 +173,8 @@ editor is hidden and the list says why.
 
 ### System settings
 
-Targets with display settings (Limine, Plymouth, KDE splash, GRUB) end with a
-**System settings** card, apart from the theme: each setting with its value
+Targets with display settings (Limine, Plymouth, KDE splash, GRUB) have a
+**System settings** card in their System tab, apart from the theme: each setting with its value
 now (read from the system; Limine's needs root to read the ESP, the card says
 so), a field or buttons to change it (left empty: kept), and **↺ default** to
 undo it. **Configure** (marked **sudo** where it needs root) writes only the
@@ -183,13 +184,24 @@ steps never carry these settings.
 
 ### Install, apply, test, restore
 
-Targets that can change the system (Plymouth, Limine, KDE splash, GRUB) get one
-button per step under *Preview* and *Build*: **Install**, **Apply** (installs
-first), **Test**, **Restore** ([what each one does](architecture.md#steps)).
-Each button builds, then runs its step; *Restore* only undoes. Their settings
-(`--esp`, `--conf`…) are in the *System steps* group of the options; a step
-that takes a value has its field next to its button (Plymouth's **Test**: how
-many seconds, 10 by default).
+Targets that can change the system (Plymouth, Limine, KDE splash, GRUB) have
+two tabs above their cards: **Theme** (source, colours, method, options: what
+is made) and **System** (what changes the computer). The System tab is marked
+**sudo** when its steps ask for your password (Plymouth, Limine, GRUB) or
+**session** when they only change your own settings (KDE splash), with a green
+dot when Install or Apply can run with the current choices. In it:
+
+- **System steps**: what they change (`Target.touches`: *the boot partition
+  (<ESP>/catppuccin/) and limine.conf*), then one button per step:
+  **Install**, **Apply** (installs first), **Test**, **Restore** ([what each
+  one does](architecture.md#steps)), and *Dry run*. Each button builds, then
+  runs its step; *Restore* only undoes. A step that takes a value has its
+  field next to its button (Plymouth's **Test**: how many seconds, 10 by
+  default).
+- **System settings** (below).
+- **Advanced**: the steps' own options (`--esp`, `--conf`), folded.
+
+The right column keeps *Preview* and *Build*, with a link to the System tab.
 
 - **Confirmation**: *Install*, *Apply*, *Restore* and *Configure* first run
   with `--dry-run`, then show in a window what they would copy, change or

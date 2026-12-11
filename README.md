@@ -78,9 +78,11 @@ leaves your computer, nothing more to install.
 - **Run**: *Preview image*, *Preview animation* (a boot splash, played in the
   page), *Build* (into `catppuccinizer/` in your Pictures folder, unless you
   choose another), then *Install*, *Apply*, *Test*, *Restore* for the targets
-  that change the system, each confirmed after a dry run that lists what it
-  would change; the password for `sudo` is asked by a graphical prompt. A *System settings* card shows and changes how
-  the theme is displayed (timeout, resolution, delay…).
+  that change the system, in a *System* tab of their own (marked *sudo* when
+  they ask for your password), each confirmed after a dry run that lists what
+  it would change; the password for `sudo` is asked by a graphical prompt.
+  There too, a *System settings* card shows and changes how the theme is
+  displayed (timeout, resolution, delay…).
 - **Command**: the exact `catppuccinize …` line the page runs, and the files
   *Build* would write, are shown as you go: copy it to script the same thing.
 

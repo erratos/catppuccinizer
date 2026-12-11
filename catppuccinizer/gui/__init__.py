@@ -87,6 +87,7 @@ def schema(targets):
         out.append({
             "name": name, "help": t.help, "summary": summary(t.doc),
             "description": t.doc or "", "default_out": t.default_out, "out": str(gui_out(t)),
+            "touches": t.touches,
             "default_accent": list(t.default_accent), "accent_also": t.accent_also,
             "has_locations": t.has_locations, "links": list(t.links),
             "online": [s.info() for s in t.online],

@@ -52,6 +52,7 @@ HOLD_DROPIN = Path("/etc/systemd/system/plymouth-quit.service.d/catppuccinizer.c
 class PlymouthTarget(Target):
     name = "plymouth"
     help = "recolour Plymouth themes (installed ones, or theme folders)"
+    touches = "/usr/share/plymouth/themes, the default boot splash and the initramfs"
     tips = [
         "The splash only shows with 'splash' (and usually 'quiet') on the kernel command "
         "line: KERNEL_CMDLINE in /etc/default/limine, GRUB_CMDLINE_LINUX_DEFAULT in "
