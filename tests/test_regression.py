@@ -130,6 +130,43 @@ title-text: ""
 """
 
 
+def make_animations(d):
+    """A flat animated GIF (keys: a dot moving over a plain background, its own
+    frame durations) and a photo-like animated WebP (the LUT: a noisy gradient that
+    shifts), both looping."""
+    d.mkdir(parents=True, exist_ok=True)
+    frames = []
+    for k in range(4):
+        im = Image.new("RGB", (96, 64), (8, 14, 40))
+        ImageDraw.Draw(im).ellipse([8 + 18 * k, 20, 32 + 18 * k, 44], outline=(60, 220, 255), width=3)
+        frames.append(im)
+    frames[0].save(d / "dots.gif", save_all=True, append_images=frames[1:],
+                   duration=[80, 120, 80, 160], loop=0)
+    rng = np.random.default_rng(3)
+    frames = []
+    for k in range(3):
+        y = np.linspace(0, 1, 64)[:, None, None]
+        grad = (1 - y) * np.array([40, 20 + 30 * k, 90]) + y * np.array([255, 160, 60 + 40 * k])
+        arr = np.broadcast_to(grad, (64, 96, 3)) + rng.normal(0, 6, (64, 96, 3))
+        frames.append(Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8)))
+    frames[0].save(d / "sky.webp", save_all=True, append_images=frames[1:],
+                   duration=[100, 200, 300], loop=0, lossless=True)
+
+
+def timing(d):
+    """Frame count, durations and loop of every animation of a folder."""
+    out = {}
+    for p in sorted(d.rglob("*")):
+        if p.suffix.lower() in (".gif", ".webp"):
+            with Image.open(p) as im:
+                durations = []
+                for fr in ImageSequence.Iterator(im):
+                    fr.load()
+                    durations.append(fr.info.get("duration"))
+                out[str(p.relative_to(d))] = [len(durations), durations, im.info.get("loop")]
+    return out
+
+
 def make_grub(d):
     """A GRUB theme: theme.txt, a photo-like background, a flat highlight box, an
     icon, a font (copied as it is)."""
@@ -233,6 +270,15 @@ def run_all():
         cli("image", tmp / "img/mark.svg", "-a", "mauve", "-m", "blue=lavender", "-s", "mapped", "-o", tmp / "image")
         out["image"] = tree(tmp / "image", tmp)
 
+        make_animations(tmp / "anim")
+        cli("image", tmp / "anim", "-a", "mauve", "-o", tmp / "image-anim")
+        cli("image", tmp / "anim/sky.webp", "--method", "lut-accent", "-a", "peach", "-o", tmp / "image-anim")
+        cli("image", tmp / "anim/dots.gif", "--method", "lut", "-s", "lut", "-o", tmp / "image-anim")
+        cli("image", tmp / "anim/dots.gif", "--preview-animation", "-a", "teal", "-o", tmp / "image-anim")
+        out["image_animation"] = {"files": tree(tmp / "image-anim", tmp),
+                                  "timing": timing(tmp / "image-anim"),
+                                  "colours": colours(tmp, "image", tmp / "anim")}
+
         cli("lut", "-f", "mocha", "latte", "--hald-level", "4", "--cube-size", "9", "-o", tmp / "lut")
         cli("lut", "-f", "frappe", "--format", "cube", "--cube-size", "5", "--keep-lum", "0.8",
             "-s", "soft", "-o", tmp / "lut")
@@ -310,6 +356,9 @@ class Regression(unittest.TestCase):
 
     def test_image(self):
         self.check("image")
+
+    def test_image_animation(self):
+        self.check("image_animation")
 
     def test_lut(self):
         self.check("lut")

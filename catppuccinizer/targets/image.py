@@ -13,6 +13,10 @@ background is plain and the edges are crisp.
 
 SVG / SVGZ files stay vector: the colours written in the file (fill, stroke,
 stop-color…) are mapped to Catppuccin roles and replaced, nothing is rasterised.
+
+An animated GIF or WebP is analysed as a whole (one set of colours, on evenly
+spaced frames), then every frame is recoloured with it; the result keeps its
+format, frame durations and loop.
 """
 import shutil
 import subprocess
@@ -22,19 +26,20 @@ from pathlib import Path
 from PIL import Image
 
 from ..core import recolor
-from ..core.formats import read_text, recolour_text, write_text
+from ..core.formats import (anim_frames, anim_info, is_animated, read_text, recolour_text,
+                            save_animation, write_text)
 from ..core.mapping import (colour_report, note_accent_ignored, print_colours, text_colours,
                             text_lookup, uses_accent)
 from ..core.naming import output_name, planned, slug
 from ..core.online import KDE_WALLPAPERS, WALLHAVEN
-from ..core.options import Option
+from ..core.options import PREVIEW_ANIMATION, Option, previewing
 from ..core.parts import accent_sets, check_parts
 from ..core.palette import FLAVOR_TITLES
 from ..core.sources import WALLPAPER_LINKS, wallpaper_sections
 from ..core.target import Target
 
 VECTOR = {".svg", ".svgz"}
-EXTS = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".qoi"} | VECTOR
+EXTS = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".qoi"} | VECTOR
 
 
 def collect(paths):
@@ -59,7 +64,19 @@ class ImageTarget(Target):
     def options(self):
         return [Option("images", label="Images", nargs="+", metavar="IMAGE", accept="images",
                        help="image file(s) or folder(s)"),
-                *recolor.method_options()]
+                *recolor.method_options(),
+                PREVIEW_ANIMATION.replace(
+                    help="only render the animated GIF / WebP images, for the first flavour and "
+                         "accent, as animated WebP of before | after into <out>/previews/",
+                    explain="Instead of the results, each animated GIF or WebP recoloured, as an "
+                            "animated WebP of before | after in <out>/previews/ that a browser "
+                            "(or the GUI) plays. Still images are left out. Only the first "
+                            "flavour and the first accent are rendered.")]
+
+    def check(self, a):
+        if a.preview_animation and not any(is_animated(f) for f in collect(a.images)):
+            raise SystemExit("--preview-animation: no animated GIF or WebP among the images "
+                             "(--preview shows a still one)")
 
     def locations(self):
         return wallpaper_sections()
@@ -79,14 +96,18 @@ class ImageTarget(Target):
         files = images(a)
         out = []
         for path in files:
+            animated = path.suffix.lower() not in VECTOR and is_animated(path)
+            if a.preview_animation and not animated:
+                continue
             if path.suffix.lower() in VECTOR:
                 uses = uses_accent(vector_colours(path, a))
                 ext = ".png" if a.preview and shutil.which("rsvg-convert") else path.suffix
             else:
                 method, grp = recolor.plan(path, a, verbose=False)
                 uses = recolor.accent_ignored_reason(method, grp) is None
-                ext = ".png" if a.preview else recolor.output_suffix(method, path)
-            folder = a.out / "previews" if a.preview else a.out
+                ext = (".webp" if a.preview_animation else ".png" if a.preview
+                       else path.suffix.lower() if animated else recolor.output_suffix(method, path))
+            folder = a.out / "previews" if previewing(a) else a.out
             out += [planned(folder / f"{output_name(flv, path.stem, name, a.suffix)}{ext}")
                     for flv in a.flavor for _, name in sets_of(a, path, uses)]
         return out
@@ -100,19 +121,34 @@ class ImageTarget(Target):
             if path.suffix.lower() in VECTOR:
                 self.run_vector(path, a)
                 continue
+            animated = is_animated(path)
+            if a.preview_animation and not animated:
+                print(f"{path.name}: a still image, left out of --preview-animation")
+                continue
             method, grp = recolor.plan(path, a)
             ignored = recolor.accent_ignored_reason(method, grp)
             if ignored:
                 note_accent_ignored(a, ignored)
+            frames = anim_info(path) if animated else None
             for flv in a.flavor:
                 for _, acc in sets_of(a, path, not ignored):
                     name = output_name(flv, path.stem, acc, a.suffix)
-                    im = recolor.render(path, method, grp, flv, acc, a)
-                    if a.preview:
+                    if previewing(a):
                         (a.out / "previews").mkdir(exist_ok=True)
+                    if a.preview_animation:
+                        dst = a.out / "previews" / f"{name}.webp"
+                        preview_moving(path, frames, method, grp, flv, acc, a, dst)
+                    elif a.preview:
+                        # an animation: its middle frame
+                        src = next(anim_frames(path, {frames[0] // 2})) if animated else path
+                        im = recolor.render(src, method, grp, flv, acc, a)
                         dst = a.out / "previews" / f"{name}.png"
-                        recolor.side_by_side(path, im, dst, grp if method == "keys" else None)
+                        recolor.side_by_side(src, im, dst, grp if method == "keys" else None)
+                    elif animated:
+                        dst = a.out / f"{name}{path.suffix.lower()}"
+                        write_animation(path, frames, method, grp, flv, acc, a, dst)
                     else:
+                        im = recolor.render(path, method, grp, flv, acc, a)
                         dst = recolor.save_image(im, a.out / name, method, path)
                     print(f"  -> {dst}  (Catppuccin {FLAVOR_TITLES[flv]}{' ' + acc if acc else ''})")
 
@@ -138,6 +174,27 @@ class ImageTarget(Target):
                     dst = a.out / f"{name}{path.suffix}"
                     write_text(dst, new)
                 print(f"  -> {dst}  (Catppuccin {FLAVOR_TITLES[flv]}{' ' + acc if acc else ''})")
+
+
+def write_animation(path, frames, method, grp, flavor, accent, a, dst):
+    """Every frame recoloured, saved in the source's format with its durations and
+    loop (frames: core.formats.anim_info)."""
+    n, durations, loop = frames
+    if n > 100:
+        print(f"  recolouring {n} frames of {path.name}…", flush=True)
+    save_animation(recolor.render_frames(path, method, grp, flavor, accent, a,
+                                         quantize=dst.suffix == ".gif"),
+                   n, dst, durations, loop)
+
+
+def preview_moving(path, frames, method, grp, flavor, accent, a, dst):
+    """--preview-animation: before | after of every frame, as an animated WebP."""
+    n, durations, _ = frames
+    if n > 100:
+        print(f"  recolouring {n} frames of {path.name}…", flush=True)
+    after = recolor.render_frames(path, method, grp, flavor, accent, a)
+    pairs = ((recolor.on_black(b), recolor.on_black(r)) for b, r in zip(anim_frames(path), after))
+    recolor.preview_animation(pairs, n, dst, durations)
 
 
 def vector_colours(path, a):

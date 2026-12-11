@@ -128,8 +128,9 @@ Limine, `--style` needs a wallpaper.
   wallpaper without the menu (*Preview image* draws the menu); for themes and
   splash screens, the previews below.
 - **Preview image** renders one before/after image (`--preview`), **Preview
-  animation** the main animation of a Plymouth theme or splash screen
-  (`--preview-animation`, played in the page), both for the first flavour and
+  animation** the main animation of a Plymouth theme or splash screen, or the
+  animated GIF / WebP among the images (`--preview-animation`, played in the
+  page), both for the first flavour and
   accent ([previews](colours.md#previews)); **Build** writes the result into
   the output folder, without sudo and without installing anything.
 - **Output folder**: the line under the buttons says where Build writes. Its

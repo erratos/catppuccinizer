@@ -102,7 +102,7 @@ def render(src, method, flavor, a, mode="result"):
         bg.alpha_composite(im)
         return bg.convert("RGB")
     if method == "lut-accent":
-        cube = recolor.lut_for(method, flavor, a, accent=a.accent[0], hue=recolor.dominant_hue(recolor.open_image(src)))
+        cube = recolor.lut_for(method, flavor, a, accent=a.accent[0], hue=recolor.dominant_hue([recolor.open_image(src)]))
         return recolor.recolor_lut(src, cube).convert("RGB")
     return recolor.recolor_lut(src, recolor.lut_for(method, flavor, a)).convert("RGB")
 

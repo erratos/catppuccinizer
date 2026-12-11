@@ -24,7 +24,7 @@ from PIL import Image, ImageDraw, ImageFont
 from . import lutgen, mapping
 from .clut import apply_cube as apply_lut
 from .detect import DEFAULT_SEPARATION, detect_group, detect_params, load_rgba, open_image
-from .formats import save_animation
+from .formats import anim_frames, anim_sample, frame_count, is_animated, save_animation
 from .mapping import NO_ACCENT, apply_maps, print_colours, uses_accent
 from .options import Option
 from .palette import ACCENTS, PALETTES, hex2rgb, oklab_to_srgb, rgb, srgb_to_oklab
@@ -204,18 +204,27 @@ def recolor_image(path, src_bg, keys, targets, base, quantize=True):
     return im.quantize(256, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
 
 
-def _recolor_frame(args):
-    frame, src_bg, keys, targets, base, quantize = args
-    return recolor_image(frame, src_bg, keys, targets, base, quantize)
+_FRAME_JOB = None      # (function, arguments after the frame) of a worker of map_frames
 
 
-def recolor_frames(frames, src_bg, keys, targets, base, quantize=True, parallel=True, batch=None):
-    """recolor_image over an iterable of PIL frames, in order; in worker processes
-    when parallel (worth it for long animations). Frames are read a batch at a
-    time, so long animations never sit in memory."""
+def _set_frame_job(fn, args):
+    global _FRAME_JOB
+    _FRAME_JOB = (fn, args)
+
+
+def _frame_job(frame):
+    fn, args = _FRAME_JOB
+    return fn(frame, *args)
+
+
+def map_frames(frames, fn, args, parallel=True, batch=None):
+    """fn(frame, *args) over an iterable of PIL frames, in order; in worker processes
+    when parallel (worth it for long animations), which get fn and args once (a LUT
+    cube is not sent with every frame). Frames are read a batch at a time, so long
+    animations never sit in memory."""
     if not parallel:
         for fr in frames:
-            yield recolor_image(fr, src_bg, keys, targets, base, quantize)
+            yield fn(fr, *args)
         return
     frames = iter(frames)
     first = next(frames, None)
@@ -224,18 +233,23 @@ def recolor_frames(frames, src_bg, keys, targets, base, quantize=True, parallel=
     frames = itertools.chain([first], frames)
     n = workers(first.width * first.height)
     if n == 1:
-        yield from recolor_frames(frames, src_bg, keys, targets, base, quantize, parallel=False)
+        yield from map_frames(frames, fn, args, parallel=False)
         return
     batch = batch or n * 2
-    with ProcessPoolExecutor(n) as pool:
+    with ProcessPoolExecutor(n, initializer=_set_frame_job, initargs=(fn, args)) as pool:
         chunk = []
         for fr in frames:
-            chunk.append((fr, src_bg, keys, targets, base, quantize))
+            chunk.append(fr)
             if len(chunk) == batch:
-                yield from pool.map(_recolor_frame, chunk)
+                yield from pool.map(_frame_job, chunk)
                 chunk = []
         if chunk:
-            yield from pool.map(_recolor_frame, chunk)
+            yield from pool.map(_frame_job, chunk)
+
+
+def recolor_frames(frames, src_bg, keys, targets, base, quantize=True, parallel=True, batch=None):
+    """recolor_image over an iterable of PIL frames (map_frames)."""
+    return map_frames(frames, recolor_image, (src_bg, keys, targets, base, quantize), parallel, batch)
 
 
 def keys_plan(grp, flavor, accent):
@@ -327,13 +341,25 @@ def workers(largest, jobs=None):
 
 
 # ---------------------------------------------------------------- analysis
-def analyse(im, separation=DEFAULT_SEPARATION):
+def analysed_images(path):
+    """What the analysis of an image file looks at: the image decoded, or evenly
+    spaced frames of an animation (core.formats.anim_sample), as a list."""
+    if is_animated(path):
+        return anim_sample(path, frame_count(path))
+    return [open_image(path)]
+
+
+def analyse(ims, separation=DEFAULT_SEPARATION):
     """Detect source colours; return them with the reconstruction error on the
     content pixels and the share of the image covered by the plain background.
-    im: a decoded image (open_image), not a path: the analysis reads it once."""
-    grp = detect_group([im], is_ui=False, params=detect_params(separation))
-    err, bg_share = fit_error(im, grp)
-    return grp, err, bg_share, sharpness(im)
+    ims: decoded images (analysed_images), not paths: the analysis reads them
+    once; the frames of an animation are analysed together (one set of colours),
+    their error, background share and sharpness averaged."""
+    grp = detect_group(ims, is_ui=False, params=detect_params(separation))
+    fits = [fit_error(im, grp) for im in ims]
+    err = sum(f[0] for f in fits) / len(fits)
+    bg_share = sum(f[1] for f in fits) / len(fits)
+    return grp, err, bg_share, sum(map(sharpness, ims)) / len(ims)
 
 
 def fit_error(im, grp):
@@ -374,12 +400,16 @@ def sharpness(im):
 
 
 # --------------------------------------------------------------------- LUT
-def dominant_hue(im):
-    """The dominant hue of an image (decoded; Oklab, degrees: the middle of a 5°
-    bin), weighted by chroma, or None when it has hardly any colour."""
-    im = im.convert("RGB")
-    im.thumbnail((256, 256))
-    lab = srgb_to_oklab(np.asarray(im, np.float32).reshape(-1, 3))
+def dominant_hue(ims):
+    """The dominant hue of decoded images (the frames of an animation, together;
+    Oklab, degrees: the middle of a 5° bin), weighted by chroma, or None when they
+    have hardly any colour."""
+    small = []
+    for im in ims:
+        im = im.convert("RGB")
+        im.thumbnail((256, 256))
+        small.append(np.asarray(im, np.float32).reshape(-1, 3))
+    lab = srgb_to_oklab(np.concatenate(small))
     chroma = np.hypot(lab[:, 1], lab[:, 2])
     on = chroma > 0.04
     if on.mean() < 0.02:
@@ -472,7 +502,7 @@ def plan(path, a, verbose=True, memo=None):
     if a.method in ("auto", "keys"):
         key = ("analyse", a.separation)
         if key not in memo:
-            memo[key] = analyse(open_image(path), a.separation)
+            memo[key] = analyse(analysed_images(path), a.separation)
         grp, err, bg_share, sharp = memo[key]
         grp = copy.deepcopy(grp)            # -m changes it
     method = a.method
@@ -484,7 +514,7 @@ def plan(path, a, verbose=True, memo=None):
         apply_maps(cfg, a.map, strict=getattr(a, "strict_map", True))
     elif method == "lut-accent":
         if "hue" not in memo:
-            memo["hue"] = dominant_hue(open_image(path))
+            memo["hue"] = dominant_hue(analysed_images(path))
         grp = {"dominant": memo["hue"]}
     if method in LUT_METHODS and a.map:
         print(f"  note: --map is ignored by the {method} method ({path.name})")
@@ -502,12 +532,27 @@ def plan(path, a, verbose=True, memo=None):
     return method, grp
 
 
-def render(path, method, grp, flavor, accent, a):
+def renderer(method, grp, flavor, accent, a, quantize=True):
+    """(function, arguments after the image) that recolours one image or frame the
+    way plan() decided, for a flavour and an accent."""
     if method == "lut-accent":
-        return recolor_lut(path, lut_for(method, flavor, a, accent=accent, hue=grp["dominant"]))
+        return recolor_lut, (lut_for(method, flavor, a, accent=accent, hue=grp["dominant"]),)
     if method in LUT_METHODS:
-        return recolor_lut(path, lut_for(method, flavor, a))
-    return recolor_image(path, *keys_plan(grp, flavor, accent))
+        return recolor_lut, (lut_for(method, flavor, a),)
+    return recolor_image, (*keys_plan(grp, flavor, accent), quantize)
+
+
+def render(path, method, grp, flavor, accent, a):
+    """One image recoloured (a path or a PIL image: the first frame of an animation)."""
+    fn, args = renderer(method, grp, flavor, accent, a)
+    return fn(path, *args)
+
+
+def render_frames(path, method, grp, flavor, accent, a, quantize=False):
+    """Every frame of an animation recoloured, in order (a generator, for
+    core.formats.save_animation): the same method and colours for all of them."""
+    fn, args = renderer(method, grp, flavor, accent, a, quantize)
+    return map_frames(anim_frames(path), fn, args, parallel=frame_count(path) > 48)
 
 
 def colour_report(path, method, grp, note=None, part=None):

@@ -30,7 +30,9 @@ accent.
 
 `--wallpaper current` recolours the wallpaper `limine.conf` sets (the GUI's
 system locations offer it as the *in use* one; when only root can read the ESP, it is
-read when the command runs, with sudo).
+read when the command runs, with sudo). An animated GIF or WebP given as the
+wallpaper is analysed as a whole, but Limine shows a still image: its first
+frame is used, and the build says so.
 
 Building writes into the output folder only; `--install`, `--apply` and
 `--restore` change the ESP (root needed, a single flavour and accent). Add

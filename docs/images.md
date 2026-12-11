@@ -10,6 +10,7 @@ catppuccinize image ~/Pictures/walls -f all      # a whole folder, four flavours
 catppuccinize image photo.jpg --method lut --keep-lum 0.7 --preview
 catppuccinize image logo.svg -m blue=lavender    # SVG stays SVG
 catppuccinize image photo.jpg --method lutgen --lutgen-algo rbf   # LUT made by lutgen
+catppuccinize image rain.webp --preview-animation   # an animated WebP / GIF, before | after
 catppuccinize image --list                       # installed wallpapers, and sites to get more
 catppuccinize gui                                # Other sources…: search Wallhaven, the KDE Store
 ```
@@ -19,6 +20,19 @@ photos keep their format; see [output names](colours.md#output-names)).
 `--preview` writes before/after images into `images/previews/` instead, for the
 first flavour and accent ([previews](colours.md#previews)). There is
 nothing to install: nothing is written outside the output folder.
+
+## Animated GIF and WebP
+
+An animated GIF or WebP stays animated: the result keeps its format, the
+duration of each frame and the loop. It is analysed as a whole, on 24 evenly
+spaced frames: one set of colours (`--colours`, `-m`) and one method for the
+whole animation (`auto` averages how well the colours rebuild those frames),
+then every frame is recoloured with it, by any method. `--preview` shows its
+middle frame; `--preview-animation` writes the whole animation, before | after,
+as an animated WebP into `images/previews/` (still images are left out). The
+GUI's live preview shows the first frame, recoloured with the colours found on
+the whole animation, as Build uses them; analysing an animation takes longer
+than a picture (about 2.5 s for 168 frames in 1920×1080).
 
 ## Reading the comparison images
 

@@ -146,6 +146,12 @@ def is_animated(path):
         return getattr(im, "n_frames", 1) > 1
 
 
+def frame_count(path):
+    """Frames of an image file, from its header (1 for a still image)."""
+    with Image.open(path) as im:
+        return getattr(im, "n_frames", 1)
+
+
 def anim_info(path):
     """-> (frame count, durations in ms, loop)."""
     durations = []

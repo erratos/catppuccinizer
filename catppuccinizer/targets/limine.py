@@ -32,6 +32,7 @@ from pathlib import Path
 from PIL import Image
 
 from ..core import recolor
+from ..core.formats import is_animated
 from ..core.mapping import colour_report
 from ..core.naming import output_name, planned
 from ..core.online import KDE_WALLPAPERS, WALLHAVEN
@@ -745,6 +746,10 @@ def build(a):
               "(--wallpaper IMAGE, or --wallpaper current, recolours one)")
     built = None
     plans = [recolor.plan(src, a) for src in sources]          # analysed once per image
+    for src in sources:
+        if is_animated(src):
+            print(f"  note: {src.name} is animated, and Limine shows a still image: "
+                  f"its first frame is used")
     done = {}       # (image, flavour, accent or None) -> files already written for it
     sets = results(a, plans)
     for flv in a.flavor:

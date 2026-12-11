@@ -32,7 +32,7 @@ sudo catppuccinize plymouth -a mauve --test              # your boot splash, sho
 `-f` picks the flavour (default: mocha), `-a` the accent colour (default:
 mauve; `-a all` for one result per accent), `--preview` writes a
 before/after image instead of the result (`--preview-animation`: the animation
-of a boot splash, as an animated WebP). Nothing is installed on your system
+of a boot splash or of an animated GIF / WebP, as an animated WebP). Nothing is installed on your system
 unless you pass `--install` or `--apply` (`--dry-run` lists what they would
 change, `--restore` undoes them). Apart from the theme, `--configure` sets how
 it is shown (Limine's timeout and resolution, Plymouth's delay, GRUB's
@@ -75,8 +75,8 @@ leaves your computer, nothing more to install.
   effect with the current choices are greyed, with the reason.
 - **Live preview**: an image is shown recoloured as you move the options; drag
   across it to compare with the original.
-- **Run**: *Preview image*, *Preview animation* (a boot splash, played in the
-  page), *Build* (into `catppuccinizer/` in your Pictures folder, unless you
+- **Run**: *Preview image*, *Preview animation* (a boot splash or an animated
+  picture, played in the page), *Build* (into `catppuccinizer/` in your Pictures folder, unless you
   choose another), then *Install*, *Apply*, *Test*, *Restore* for the targets
   that change the system, in a *System* tab of their own (marked *sudo* when
   they ask for your password), each confirmed after a dry run that lists what

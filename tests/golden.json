@@ -484,6 +484,96 @@
   "catppuccin-mocha-photo.jpg": "8d7dc4a313006aa8",
   "catppuccin-mocha-speck-mauve.png": "62f8364518002804"
  },
+ "image_animation": {
+  "colours": [
+   {
+    "accent": true,
+    "background": "#080e28",
+    "colours": [
+     {
+      "name": "blue",
+      "share": 1.0,
+      "source": "#3cdcff",
+      "target": "accent"
+     }
+    ],
+    "group": null,
+    "method": "keys",
+    "note": null,
+    "part": "dots",
+    "remap": true,
+    "source": "<tmp>/anim/dots.gif"
+   },
+   {
+    "accent": false,
+    "background": null,
+    "colours": [],
+    "group": null,
+    "method": "lut",
+    "note": "the lut method uses no source colours",
+    "part": "sky",
+    "remap": false,
+    "source": "<tmp>/anim/sky.webp"
+   }
+  ],
+  "files": {
+   "catppuccin-mocha-dots-lut.gif": "7ddd57f632e553ea",
+   "catppuccin-mocha-dots-mauve.gif": "ba16ae12ead431be",
+   "catppuccin-mocha-sky-peach.webp": "fe853e29ec420c33",
+   "catppuccin-mocha-sky.webp": "a0b3d13a4d968693",
+   "previews/catppuccin-mocha-dots-teal.webp": "c22522eac81a48dd"
+  },
+  "timing": {
+   "catppuccin-mocha-dots-lut.gif": [
+    4,
+    [
+     80,
+     120,
+     80,
+     160
+    ],
+    0
+   ],
+   "catppuccin-mocha-dots-mauve.gif": [
+    4,
+    [
+     80,
+     120,
+     80,
+     160
+    ],
+    0
+   ],
+   "catppuccin-mocha-sky-peach.webp": [
+    3,
+    [
+     100,
+     200,
+     300
+    ],
+    0
+   ],
+   "catppuccin-mocha-sky.webp": [
+    3,
+    [
+     100,
+     200,
+     300
+    ],
+    0
+   ],
+   "previews/catppuccin-mocha-dots-teal.webp": [
+    4,
+    [
+     80,
+     120,
+     80,
+     160
+    ],
+    0
+   ]
+  }
+ },
  "ksplash": {
   "catppuccin-mocha-test-splash-mauve-lav/contents/previews/splash.png": "e7d9f3645897dbcf",
   "catppuccin-mocha-test-splash-mauve-lav/contents/splash/Splash.qml": "32ae720c190699f1",

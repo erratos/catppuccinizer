@@ -105,7 +105,7 @@ class Gui(unittest.TestCase):
         self.assertEqual((ply["preview"]["role"], ply["preview_animation"]["role"]),
                          ("preview", "preview"))                 # buttons next to Build
         self.assertEqual(kinds["preview"]["role"], "preview")
-        self.assertNotIn("preview_animation", kinds)            # a picture does not move
+        self.assertEqual(kinds["preview_animation"]["role"], "preview")   # animated GIF / WebP
         lut = next(t for t in s["targets"] if t["name"] == "lut")
         self.assertEqual((lut["has_locations"], lut["links"], lut["online"]), (False, [], []))
         self.assertEqual([o["name"] for o in image["online"]], ["wallhaven", "kde-store-299"])  # in the page

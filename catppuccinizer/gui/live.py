@@ -22,9 +22,11 @@ from ..core import recolor
 
 SIZE = 512                 # pixels, the longest side of the live image
 KEEP = 8                   # files whose reduced copy and analysis are kept
-# what the live preview recolours: still raster images (an SVG keeps its own
-# colours written as text, an animation is previewed with --preview-animation)
-EXTS = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".qoi"}
+# what the live preview recolours: raster images (an SVG keeps its own colours
+# written as text); of an animation, the first frame, with the colours plan()
+# found on the whole animation, as the build uses them (it moves with
+# --preview-animation)
+EXTS = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".qoi"}
 
 
 def reduced(path, size=SIZE):
