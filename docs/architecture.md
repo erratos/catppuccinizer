@@ -69,7 +69,7 @@ tests/
 | `detect.detect_group(paths, is_ui, params)` / `detect.detect_params(separation)` | detect the background and source colours of images, with automatic targets; the thresholds (`DetectParams`) from `--separation` (the default gives the default thresholds) |
 | `mapping.apply_maps(cfg, maps, strict)` | apply `-m NAME=TARGET` to `{"groups": {name: group}}` |
 | `mapping.map_colour_counts(counts)` | map a `{#hex: count}` list (QML, SVG, CSS…) to Catppuccin roles |
-| `mapping.choose_accent(colors, rule, kind, like)` | `--accent-rule` on automatically mapped colours (`kind` "image" or "text"), before `-m`: which one goes to `accent`; `like`, the text colours that go to it (rule `theme`: an image colour `same_colour` as one goes to it too) |
+| `mapping.choose_accent(colors, rule, kind, like)` | `--accent-rule` on automatically mapped colours (`kind` "image", "text" or "icons"), before `-m`: which one goes to `accent`; `like`, the text colours that go to it (rule `theme`: an image colour `same_colour` as one goes to it too), the folder colours of an icon theme, or a table `{#source: target}` an image colour takes the target of (icon themes) |
 | `mapping.accent_choice(report)` | whether the rules give different results for a `--colours` report (an image of several colours, a text of several saturated ones; not Plymouth's UI group) |
 | `mapping.resolve_target(flavor, accent, target)` | target name -> RGB |
 | `mapping.colour_report(source, method, colors, ..., part, accent)` / `recolor.colour_report(path, method, grp, part=)` | one entry of `--colours` (names as `-m` accepts them, source, target, share; the part it belongs to and whether it uses the accent) |
@@ -87,7 +87,8 @@ tests/
 | `recolor.LUT_METHODS` / `NO_ACCENT_METHODS` / `lut_for(method, flavor, args, n, accent, hue)` | the LUT methods (no source colours), those without accent (all but `lut-accent`), and their cube (`lut-accent`: the accent given to `dominant_hue(ims)`) |
 | `recolor.accent_ignored_reason(method, grp)` | why the accent has no effect on an image, or None |
 | `clut.apply_cube` / `resample` / `read_hald` / `write_hald` / `write_cube` | 3D LUT application and files |
-| `formats.collect_text_colours(files, syntax)` / `recolour_text_file(f, lookup, syntax)` | colours inside text files, written as `qml`, `svg` or `hex` (`"#rrggbb"` strings: GRUB's `theme.txt`); `syntax_of(path)` from the extension |
+| `formats.collect_text_colours(files, syntax)` / `recolour_text_file(f, lookup, syntax, scheme)` | colours inside text files, written as `qml`, `svg`, `hex` (`"#rrggbb"` strings: GRUB's `theme.txt`) or `icon` (SVG whose Plasma colour-scheme style is left out of the count and recoloured by `scheme`, `{class: #new}`); `syntax_of(path)` from the extension; `collect_icon_colours(files)`: counts and style classes of an icon theme in one read |
+| `mapping.scheme_lookup(flavor, accent)` / `CLASS_ROLES` | `{class: #new}` for Plasma's colour-scheme style (`Text` → text, `Highlight` → accent…) |
 | `wallpapers.WallpaperTarget` | a target whose result is a wallpaper: subclass it with `now()`, `shown(now)` (`{place: {plugin, image}}`) and `show(system, place, image, plugin)`; it gives the source (`current` or an image), build, install, apply and restore ([lockscreen.py](../catppuccinizer/targets/lockscreen.py) is a short example) |
 | `picture.outputs(path, src, a)` / `build(path, src, a)` | one raster picture (still, or animated GIF / WebP) recoloured for every flavour and accent, as the image target does (and the wallpaper targets): what it would write, and writing it (`--preview`, `--preview-animation` included) |
 | `folder.Part(name, kind, files)` / `analyse(root, parts, a)` / `results(a, fold, parts)` / `colours(fold)` / `write(fold, flavor, accents, a, out_of, done)` / `preview_still` / `preview_moving` | a theme folder recoloured as a whole ([below](#theme-folders)) |
@@ -365,7 +366,7 @@ use the accent rendered once per flavour, then copied. `colours(fold)` is the
 `--colours` list; `preview_still` / `preview_moving` the `--preview` /
 `--preview-animation` of the folder (the largest image, the longest animation).
 
-### Icon themes (design, not built yet)
+### Icon themes (design; reading built in `targets/icons.py`, the target not yet)
 
 An `icons` target recolours a whole icon theme (freedesktop icon theme: a
 folder with `index.theme`). Measured on the themes of a test machine:
@@ -378,7 +379,17 @@ folder with `index.theme`). Measured on the themes of a test machine:
 | candy-icons | 1 152 | 2 708 to files | 555 | 22 |
 | klassy-dark | 1 909 | 6 to folders | 13 | 11 |
 
-Reading every SVG of Papirus and counting its colours takes 6.9 s.
+Reading every SVG of Papirus and counting its colours takes 1.2 s: the SVG
+colour patterns match property names in lower case, as SVG writes them (with
+`re.I` it took 10 s). Measured with `icons.analyse` then the copy and the
+writing of one result:
+
+| Theme | Analysis | Copy | Writing |
+|---|---|---|---|
+| Papirus-Dark (with Papirus) | 4.7 s (links of the sibling 1.8 s, files 1.2 s) | 7.3 s | 3.6 s |
+| breeze-dark | 0.8 s | 1.2 s | 0.4 s |
+| candy-icons | 0.7 s | 0.2 s | 1.4 s |
+| Adwaita (51 PNG) | 0.1 s | 0.1 s | 0.2 s |
 
 - **Sources**: themes of `~/.local/share/icons` and `/usr/share/icons` whose
   `index.theme` lists `Directories=`; not `hicolor` (the fallback every theme
@@ -408,10 +419,13 @@ Reading every SVG of Papirus and counting its colours takes 6.9 s.
 - **Accent: the folder colour**. The text rule (most used saturated colour)
   picks `#414559` in Papirus (a dark slate from its folder variants) and
   `#383e51` in Breeze. With `--accent-rule theme` the colours of the `folder`
-  icon (`places`, its link followed) go to the accent; a theme whose folder
-  uses the colour scheme (Breeze: `ColorScheme-Accent`) sends no literal colour
-  to it. `dominant` keeps the text rule, `single` only a theme of one saturated
-  colour.
+  icon (`places`, the largest, its link followed) go to the accent, **exactly**:
+  in Papirus 30 other colours lie within the usual `SAME_COLOUR` (0.05) of the
+  lavender folder (the other Catppuccin folder variants, pale blue app colours),
+  with no gap to cut at. A theme whose folder uses the colour scheme (Breeze:
+  `ColorScheme-Accent`) sends no literal colour to it; a theme without a folder
+  icon (klassy: it inherits breeze's) uses the text rule. `dominant` keeps the
+  text rule, `single` only a theme of one saturated colour.
 - **Themes built on another** (Papirus-Dark and Papirus-Light link folders to
   `../Papirus`): the sibling is recoloured in the same build, written beside the
   result under its own name, with the links pointing to it and one colour table

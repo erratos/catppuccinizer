@@ -28,7 +28,7 @@ from .detect import detect_group, detect_params
 from .formats import (RASTER, SYNTAXES, anim_frames, anim_info, anim_sample, is_animated,
                       lossless_webp, recolour_text_file, save_animation)
 from .mapping import (apply_maps, background_of, choose_accent, colour_report, print_colours,
-                      same_colour, text_colours, text_lookup, uses_accent)
+                      same_colour, scheme_lookup, text_colours, text_lookup, uses_accent)
 from .parts import accent_sets
 from .system import source_file
 
@@ -69,6 +69,8 @@ class Texts:
     syntax: str
     files: list
     colors: dict
+    style_accent: bool = False  # syntax "icon": Plasma's colour-scheme style of a file has a
+                                # class that goes to the accent (core.mapping.CLASS_ROLES)
 
 
 @dataclass
@@ -156,7 +158,8 @@ def clash(pic, like):
 
 def picture(f, part, a, name=None, verbose=True, like=()):
     """Analyse one image or animation of a part (name: how to print it; like: the
-    text colours of the folder that go to the accent, mapping.choose_accent)."""
+    text colours of the folder that go to the accent, or the colour table of an icon
+    theme: mapping.choose_accent)."""
     if is_animated(f):
         n, durations, loop = anim_info(f)
         grp = detect_group(anim_sample(f, n), is_ui=False, params=detect_params(a.separation))
@@ -176,7 +179,7 @@ def picture(f, part, a, name=None, verbose=True, like=()):
 
 def results(a, fold, parts):
     """(the parts that use the accent, in parts' order; core.parts.accent_sets)."""
-    used = {name for name, t in fold.texts.items() if uses_accent(t.colors)}
+    used = {name for name, t in fold.texts.items() if uses_accent(t.colors) or t.style_accent}
     used |= {p.part for p in fold.pictures.values() if p.uses_accent}
     using = [p.name for p in parts if p.name in used]
     return using, accent_sets(a, using)
@@ -209,8 +212,9 @@ def write(fold, flavor, accents, a, out_of, done):
     by frame."""
     for part, t in fold.texts.items():
         lookup = text_lookup(t.colors, flavor, accents.get(part))
+        scheme = scheme_lookup(flavor, accents.get(part)) if t.syntax == "icon" else None
         for f in t.files:
-            recolour_text_file(out_of(f), lookup, t.syntax)
+            recolour_text_file(out_of(f), lookup, t.syntax, scheme)
     jobs = []
     for src, p in fold.pictures.items():
         out, acc = out_of(src), p.accent(accents)

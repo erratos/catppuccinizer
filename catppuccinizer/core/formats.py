@@ -6,7 +6,11 @@ How a text file writes its colours (its syntax):
 - svg: fill / stroke / stop-color… = #rrggbb (or #rrggbbaa, white, black, rgb(r, g, b),
   rgba(r, g, b, a), rgb(r g b / a), in numbers or percentages);
 - hex: "#rgb" / "#rrggbb" / "#rrggbbaa" strings, and "white"… after a key naming a
-  colour (GRUB's theme.txt: item_color = "#cccccc", CSS-like files).
+  colour (GRUB's theme.txt: item_color = "#cccccc", CSS-like files);
+- icon: an SVG of an icon theme. As svg, except Plasma's colour-scheme style
+  (<style id="current-color-scheme">.ColorScheme-Text { color:#232629; }…): its
+  colours are not counted, and each class gets the colour of its meaning
+  (recolour_text's scheme: {class: #new}, core.mapping.scheme_lookup).
 syntax_of() picks it from the extension (.qml, .svg / .svgz, else hex)."""
 import gzip
 import re
@@ -23,19 +27,27 @@ ANIMATED = {".gif", ".webp"}
 NAMED = {"black": "#000000", "white": "#ffffff", "gray": "#808080", "grey": "#808080"}
 
 # ---------------------------------------------------------------- text colours
+# property names in lower case, as SVG writes them: without re.I, reading Papirus
+# (66 000 SVG) takes 0.7 s instead of 10 s (the value is matched in any case)
 SVG_RE = re.compile(r"((?:fill|stroke|stop-color|flood-color|lighting-color|color)\s*[:=]\s*[\"']?)"
-                    r"(#[0-9a-fA-F]{8}|#[0-9a-fA-F]{6}|#[0-9a-fA-F]{3}\b|white|black)", re.I)
+                    r"(#[0-9a-fA-F]{8}|#[0-9a-fA-F]{6}|#[0-9a-fA-F]{3}\b|(?i:white|black))")
 # rgb() / rgba(): what is inside is read by parse_rgb_function (CSS forms)
 SVG_RGB_RE = re.compile(r"((?:fill|stroke|stop-color|flood-color|lighting-color|color)\s*[:=]\s*[\"']?)"
-                        r"(rgba?\([^()]*\))", re.I)
+                        r"((?i:rgba?)\([^()]*\))")
 NUMBER_RE = re.compile(r"[+-]?(?:\d+\.?\d*|\.\d+)%?")
 QML_HEX_RE = re.compile(r"\"(#[0-9a-fA-F]{8}|#[0-9a-fA-F]{6}|#[0-9a-fA-F]{3})\"")
 QML_NAMED_RE = re.compile(r"(\b(?:color|[a-zA-Z]*Color)\s*:\s*)\"(black|white|gray|grey)\"")
 QML_RGBA_RE = re.compile(r"Qt\.rgba\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*\)")
 HEX_RE = re.compile(r"([\"'])(#[0-9a-fA-F]{8}|#[0-9a-fA-F]{6}|#[0-9a-fA-F]{3})\1")
 HEX_NAMED_RE = re.compile(r"(\b[\w-]*colou?r\s*[:=]\s*)([\"'])(black|white|gray|grey)\2", re.I)
+# Plasma's colour-scheme style of an icon: replaced at load by KIconLoader with the
+# colours of the Plasma colour scheme; its rules are ".ColorScheme-<Class> { color:… }"
+PLASMA_STYLE_RE = re.compile(r"(<style\b[^>]*\bid\s*=\s*[\"']current-color-scheme[\"'][^>]*>)(.*?)(</style>)",
+                             re.S | re.I)
+STYLE_RULE_RE = re.compile(r"([^{}]*)\{([^{}]*)\}")
+SCHEME_CLASS_RE = re.compile(r"\.ColorScheme-([A-Za-z]+)")
 TEXT_SUFFIXES = {".qml", ".svg", ".svgz"}
-SYNTAXES = ("qml", "svg", "hex")
+SYNTAXES = ("qml", "svg", "hex", "icon")
 
 
 def syntax_of(path):
@@ -95,6 +107,29 @@ def write_rgb_function(fn, new):
     return NUMBER_RE.sub(one, fn, count=3)
 
 
+def style_classes(text):
+    """The classes of Plasma's colour-scheme style of an SVG ({"Text", "Highlight"…})."""
+    return {c for m in PLASMA_STYLE_RE.finditer(text) for c in SCHEME_CLASS_RE.findall(m.group(2))}
+
+
+def recolour_style(body, scheme):
+    """The rules of a colour-scheme style, each class's colours replaced by scheme's
+    ({class: #new}; a class it does not name keeps them). Alpha is kept."""
+    def rule(m):
+        new = next((scheme[c] for c in SCHEME_CLASS_RE.findall(m.group(1)) if c in scheme), None)
+        if new is None:
+            return m.group()
+
+        def hex_(v):
+            alpha = None if v.group(2).lower() in NAMED else parse_hex(v.group(2), False)[1]
+            return v.group(1) + new + (alpha or "")
+        decl = SVG_RE.sub(hex_, m.group(2))
+        decl = SVG_RGB_RE.sub(lambda v: v.group(1) + write_rgb_function(v.group(2), new)
+                              if parse_rgb_function(v.group(2)) else v.group(), decl)
+        return f"{m.group(1)}{{{decl}}}"
+    return STYLE_RULE_RE.sub(rule, body)
+
+
 def _rgba_hex(m):
     return rgb2hex([float(m.group(i)) * 255 for i in (1, 2, 3)])
 
@@ -118,20 +153,52 @@ def collect_text_colours(files, syntax=None):
             for m in QML_RGBA_RE.finditer(text):
                 counts[_rgba_hex(m)] += 1
         else:
-            for m in SVG_RE.finditer(text):
-                v = m.group(2).lower()
-                counts[NAMED.get(v) or parse_hex(v, False)[0]] += 1
-            for m in SVG_RGB_RE.finditer(text):
-                if (hx := parse_rgb_function(m.group(2))):
-                    counts[hx] += 1
+            if kind == "icon":
+                text = PLASMA_STYLE_RE.sub("", text)
+            count_svg(text, counts)
     return counts
 
 
-def recolour_text(text, syntax, lookup):
-    """Replace the colours of a text written in syntax (SYNTAXES); lookup: {#src: #new}.
-    Alpha is kept."""
+def count_svg(text, counts):
+    """Add the colours of an SVG text to counts (a Counter)."""
+    for m in SVG_RE.finditer(text):
+        v = m.group(2).lower()
+        counts[NAMED.get(v) or parse_hex(v, False)[0]] += 1
+    for m in SVG_RGB_RE.finditer(text):
+        if (hx := parse_rgb_function(m.group(2))):
+            counts[hx] += 1
+
+
+def collect_icon_colours(files):
+    """(Counter {#rrggbb: occurrences}, the classes of Plasma's colour-scheme style)
+    over the SVG of an icon theme (syntax "icon"), each file read once. A file that
+    is not UTF-8 is left out (and copied as it is): third in the result."""
+    counts, classes, unread = Counter(), set(), []
+    for f in files:
+        try:
+            text = read_text(f)
+        except (UnicodeDecodeError, OSError, EOFError, gzip.BadGzipFile):
+            unread.append(f)
+            continue
+        if "current-color-scheme" in text:             # most icons have no such style
+            classes |= style_classes(text)
+            text = PLASMA_STYLE_RE.sub("", text)
+        count_svg(text, counts)
+    return counts, classes, unread
+
+
+def recolour_text(text, syntax, lookup, scheme=None):
+    """Replace the colours of a text written in syntax (SYNTAXES); lookup: {#src: #new};
+    scheme: {class: #new} for Plasma's colour-scheme style of an icon. Alpha is kept."""
     if syntax not in SYNTAXES:
         raise ValueError(f"unknown colour syntax {syntax!r}")
+    if syntax == "icon":
+        pieces, last = [], 0
+        for m in PLASMA_STYLE_RE.finditer(text):
+            pieces += [recolour_text(text[last:m.start()], "svg", lookup),
+                       m.group(1), recolour_style(m.group(2), scheme or {}), m.group(3)]
+            last = m.end()
+        return "".join(pieces) + recolour_text(text[last:], "svg", lookup)
     qml = syntax == "qml"
 
     def sub_hex(h):
@@ -168,8 +235,8 @@ def recolour_text(text, syntax, lookup):
     return SVG_RGB_RE.sub(sub_rgb, SVG_RE.sub(sub_svg, text))
 
 
-def recolour_text_file(f, lookup, syntax=None):
-    write_text(f, recolour_text(read_text(f), syntax or syntax_of(f), lookup))
+def recolour_text_file(f, lookup, syntax=None, scheme=None):
+    write_text(f, recolour_text(read_text(f), syntax or syntax_of(f), lookup, scheme))
 
 
 # ----------------------------------------------------------------- animations

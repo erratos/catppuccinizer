@@ -22,6 +22,8 @@ def open_image(path):
             im.load()
     except (ValueError, SyntaxError) as e:      # a broken header: PIL is not consistent
         raise OSError(f"cannot read image file '{path}' ({e})") from e
+    if im.mode == "P" and "transparency" in im.info:
+        im = im.convert("RGBA")     # as Pillow asks (else a warning at each conversion)
     return im
 
 

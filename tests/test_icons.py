@@ -1,0 +1,181 @@
+"""Icon themes (targets/icons.py): one colour table per theme, Plasma's colour-scheme
+style recoloured by meaning, the folder colour as the accent, PNG icons taking the
+table's targets, a theme built on another read with it."""
+import argparse
+import contextlib
+import io
+import shutil
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+from PIL import Image, ImageDraw
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.dont_write_bytecode = True
+
+from catppuccinizer.core import folder, recolor                              # noqa: E402
+from catppuccinizer.core.formats import collect_icon_colours, recolour_text  # noqa: E402
+from catppuccinizer.core.mapping import choose_accent, scheme_lookup         # noqa: E402
+from catppuccinizer.core.options import defaults                            # noqa: E402
+from catppuccinizer.core.palette import rgb, rgb2hex                         # noqa: E402
+from catppuccinizer.core.system import copy_folder                          # noqa: E402
+from catppuccinizer.targets import icons                                    # noqa: E402
+
+STYLE = ('<style id="current-color-scheme" type="text/css">.ColorScheme-Text { color:#232629; } '
+         '.ColorScheme-Highlight { color:#3daee980; } .ColorScheme-Other { color:#123456; }</style>')
+SYMBOLIC = f'<svg>{STYLE}<path class="ColorScheme-Text" style="fill:currentColor"/></svg>'
+FOLDER = '<svg><path fill="#5294e2"/><path style="fill:#4877b1"/><path fill="#ffffff"/></svg>'
+APP = ('<svg><path fill="#5294e2"/><path fill="#5395e4"/><path fill="#da4453"/>'
+       '<path fill="#da4453"/><path fill="#da4453"/></svg>')
+INDEX = "[Icon Theme]\nName={name}\nInherits=hicolor\nDirectories={dirs}\n"
+
+
+def args(**kw):
+    a = defaults(recolor.method_options(), **{"flavor": ["mocha"], "accent": ["mauve"], "map": [],
+                                              "part_accents": {}, **kw})
+    return argparse.Namespace(**vars(a))
+
+
+def quiet(fn, *a, **kw):
+    with contextlib.redirect_stdout(io.StringIO()):
+        return fn(*a, **kw)
+
+
+def make_themes(icons_dir):
+    """Base (a folder icon, an app, a PNG app) and Base-Dark (its symbolic icons;
+    its 64x64 a link to Base's, as Papirus-Dark to Papirus)."""
+    base, dark = icons_dir / "Base", icons_dir / "Base-Dark"
+    (base / "64x64/places").mkdir(parents=True)
+    (base / "64x64/apps").mkdir()
+    (base / "index.theme").write_text(INDEX.format(name="Base", dirs="64x64/places,64x64/apps"))
+    (base / "64x64/places/folder-blue.svg").write_text(FOLDER)
+    (base / "64x64/places/folder.svg").symlink_to("folder-blue.svg")
+    (base / "64x64/apps/app.svg").write_text(APP)
+    im = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
+    ImageDraw.Draw(im).ellipse([4, 4, 60, 60], fill=(0x52, 0x94, 0xe2, 255))
+    im.save(base / "64x64/apps/png-app.png")
+    (base / "icon-theme.cache").write_bytes(b"cache")
+    (dark / "16x16/actions").mkdir(parents=True)
+    (dark / "index.theme").write_text(INDEX.format(name="Base Dark", dirs="16x16/actions,64x64/apps"))
+    (dark / "16x16/actions/go.svg").write_text(SYMBOLIC)
+    (dark / "64x64").symlink_to("../Base/64x64")
+    return base, dark
+
+
+class IconSyntax(unittest.TestCase):
+    def test_style_not_counted(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            f = Path(tmp) / "a.svg"
+            f.write_text(SYMBOLIC.replace("</svg>", '<path fill="#da4453"/></svg>'))
+            bad = Path(tmp) / "b.svg"
+            bad.write_bytes(b"<svg>\xff\xfe</svg>")
+            counts, classes, unread = collect_icon_colours([f, bad])
+        self.assertEqual(counts, {"#da4453": 1})
+        self.assertEqual(classes, {"Text", "Highlight", "Other"})
+        self.assertEqual(unread, [bad])                    # not UTF-8: copied as it is
+
+    def test_style_by_meaning(self):
+        new = recolour_text(SYMBOLIC.replace("</svg>", '<path fill="#da4453"/></svg>'), "icon",
+                            {"#da4453": "#f38ba8"}, scheme_lookup("mocha", "peach"))
+        self.assertIn(f".ColorScheme-Text {{ color:{rgb2hex(rgb('mocha', 'text'))}; }}", new)
+        self.assertIn(f".ColorScheme-Highlight {{ color:{rgb2hex(rgb('mocha', 'peach'))}80; }}", new)
+        self.assertIn(".ColorScheme-Other { color:#123456; }", new)       # unknown class: kept
+        self.assertIn('fill="#f38ba8"', new)
+
+
+class Accent(unittest.TestCase):
+    def table(self):
+        return {"blue": {"source": "#5294e2", "target": "blue", "count": 9},
+                "blue-2": {"source": "#5395e4", "target": "accent", "count": 20},
+                "red": {"source": "#da4453", "target": "red", "count": 3}}
+
+    def test_folder_colours_exactly(self):
+        colors = self.table()
+        choose_accent(colors, "theme", "icons", ["#5294e2"])
+        self.assertEqual({n: c["target"] for n, c in colors.items()},
+                         {"blue": "accent", "blue-2": "blue", "red": "red"})   # close is not same
+        colors = self.table()
+        choose_accent(colors, "dominant", "icons", ["#5294e2"])
+        self.assertEqual(colors["blue-2"]["target"], "accent")               # the text rule
+
+    def test_table_for_images(self):
+        img = {"blue": {"source": "#5395e3", "target": "sapphire", "share": 0.9},
+               "green": {"source": "#40a02b", "target": "green", "share": 0.1}}
+        choose_accent(img, "theme", "image", {"#5294e2": "accent", "#da4453": "red"})
+        self.assertEqual(img["blue"]["target"], "accent")
+        self.assertEqual(img["green"]["target"], "green")
+
+
+class Theme(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="catppuccinizer-test-"))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.base, self.dark = make_themes(self.tmp / "icons")
+
+    def test_which_folders(self):
+        cursors = self.tmp / "icons/cursors-only"
+        (cursors / "cursors").mkdir(parents=True)
+        (cursors / "index.theme").write_text("[Icon Theme]\nName=Cursors\n")
+        hicolor = self.tmp / "icons/hicolor"
+        hicolor.mkdir()
+        (hicolor / "index.theme").write_text(INDEX.format(name="Hicolor", dirs="48x48/apps"))
+        self.assertTrue(icons.is_icon_theme(self.base))
+        self.assertFalse(icons.is_icon_theme(cursors))
+        self.assertFalse(icons.is_icon_theme(hicolor))
+        self.assertEqual(icons.siblings(self.dark), [self.tmp / "icons/Base"])
+        self.assertEqual(icons.siblings(self.base), [])
+        self.assertEqual(icons.folder_icon([self.dark, self.base]),
+                         (self.base / "64x64/places/folder-blue.svg").resolve())
+
+    def test_analyse(self):
+        fold, sibs, unread = quiet(icons.analyse, self.dark, args())
+        self.assertEqual(sibs, [self.base])
+        t = fold.texts[icons.PART]
+        self.assertEqual(sorted(f.name for f in t.files), ["app.svg", "folder-blue.svg", "go.svg"])
+        targets = {c["source"]: c["target"] for c in t.colors.values()}
+        self.assertEqual(targets["#5294e2"], "accent")         # the folder's colours
+        self.assertEqual(targets["#4877b1"], "accent")
+        self.assertNotEqual(targets["#5395e4"], "accent")      # close to it, but another one
+        self.assertTrue(t.style_accent)                        # Highlight in go.svg
+        png = fold.pictures[self.base / "64x64/apps/png-app.png"]
+        self.assertEqual(png.method, "keys")
+        self.assertIn("accent", [c["target"] for c in png.grp["colors"].values()])
+        self.assertNotIn("icon-theme.cache", [f.name for f in fold.pictures])
+
+    def test_no_folder_icon(self):
+        """A theme without a folder icon (it inherits it): the most used saturated
+        colour goes to the accent, as in a text."""
+        (self.base / "64x64/places/folder.svg").unlink()
+        (self.base / "64x64/places/folder-blue.svg").unlink()
+        fold, _, _ = quiet(icons.analyse, self.base, args())
+        targets = {c["source"]: c["target"] for c in fold.texts[icons.PART].colors.values()}
+        self.assertEqual(targets["#da4453"], "accent")
+
+    def test_write(self):
+        """The themes copied with their links, then recoloured: the SVG and the PNG of
+        Base through Base-Dark's link, the colour-scheme style by meaning."""
+        a = args()
+        fold, sibs, _ = quiet(icons.analyse, self.dark, a)
+        out = self.tmp / "out"
+        dst = {self.dark: out / "dark", self.base: out / "base"}
+        quiet(copy_folder, self.base, dst[self.base], ignore=icons.LEFT_OUT, keep_links=True)
+        quiet(copy_folder, self.dark, dst[self.dark], ignore=icons.LEFT_OUT, keep_links=True,
+              siblings={self.base: dst[self.base]})
+
+        def out_of(f):
+            r = next(r for r in dst if f.is_relative_to(r))
+            return dst[r] / f.relative_to(r)
+        quiet(folder.write, fold, "mocha", {icons.PART: "peach"}, a, out_of, {})
+        peach = rgb2hex(rgb("mocha", "peach"))
+        self.assertIn(f'fill="{peach}"', (out / "dark/64x64/places/folder.svg").read_text())
+        self.assertIn(f"color:{rgb2hex(rgb('mocha', 'text'))}", (out / "dark/16x16/actions/go.svg").read_text())
+        self.assertTrue((out / "dark/64x64").is_symlink())
+        self.assertFalse((out / "base/icon-theme.cache").exists())
+        im = Image.open(out / "base/64x64/apps/png-app.png").convert("RGB")
+        self.assertLess(max(abs(x - y) for x, y in zip(im.getpixel((32, 32)), rgb("mocha", "peach"))), 4)
+
+
+if __name__ == "__main__":
+    unittest.main()

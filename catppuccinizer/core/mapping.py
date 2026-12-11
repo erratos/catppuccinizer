@@ -102,27 +102,70 @@ def choose_accent(colors, rule, kind, like=()):
     """Which colour of colors goes to the accent, by --accent-rule. colors is mapped
     already by its kind's own rule: "text" (map_colour_counts) sends its most used
     saturated colour, "image" (core.detect.auto_targets: the colours of an image
-    found by keys) a colour alone. rule:
+    found by keys) a colour alone; "icons" is the table of an icon theme (mapped as
+    a text). rule:
     - theme: that rule, and in an image a colour the same as one of like (the text
-      colours of the theme that go to the accent) goes to it too;
+      colours of the theme that go to the accent) goes to it too; in an icon theme,
+      the colours of like (those of its folder icon), exactly, instead of the most
+      used one (an icon theme has thousands of colours: other folder variants and
+      app colours lie close to them);
     - dominant: the most present saturated colour, in an image of several too;
     - single: only a colour alone in an image, or the only saturated colour of a
       text (with several, each goes to its closest hue).
+    like may also be a table {#source: target} (the colours of an icon theme, after
+    -m): an image colour the same as one of it takes its target, whatever the rule.
     Before -m, which comes after and wins."""
-    if rule == "theme" or rule is None:
+    rule = rule or "theme"
+    table, like = (like, ()) if isinstance(like, dict) else (None, like)
+    if kind == "icons":
+        if rule == "theme":
+            for c in colors.values():
+                if c["target"] == "accent":
+                    c["target"] = nearest_hue(c["source"])
+                if c["source"] in like:
+                    c["target"] = "accent"
+            return
+        kind = "text"
+    if rule == "theme":
         if kind == "image" and like:
             for c in colors.values():
                 if any(same_colour(c["source"], x) for x in like):
                     c["target"] = "accent"
-        return
-    sat = sorted((c for c in colors.values() if saturated(c["source"])),
-                 key=lambda c: -c.get("share", c.get("count", 0)))
-    if rule == "dominant" and kind == "image" and len(colors) > 1 and sat:
-        sat[0]["target"] = "accent"
-    elif rule == "single" and kind == "text" and len(sat) > 1:
-        for c in sat:
-            if c["target"] == "accent":
-                c["target"] = nearest_hue(c["source"])
+    else:
+        sat = sorted((c for c in colors.values() if saturated(c["source"])),
+                     key=lambda c: -c.get("share", c.get("count", 0)))
+        if rule == "dominant" and kind == "image" and len(colors) > 1 and sat:
+            sat[0]["target"] = "accent"
+        elif rule == "single" and kind == "text" and len(sat) > 1:
+            for c in sat:
+                if c["target"] == "accent":
+                    c["target"] = nearest_hue(c["source"])
+    if table:
+        take_table(colors, table)
+
+
+def take_table(colors, table):
+    """Each colour the same as one of table ({#source: target}) takes its target."""
+    sources = list(table)
+    lab = srgb_to_oklab(np.array([hex2rgb(s) for s in sources]))
+    for c in colors.values():
+        d = np.linalg.norm(lab - srgb_to_oklab(hex2rgb(c["source"])), axis=1)
+        if d.min() < SAME_COLOUR:
+            c["target"] = table[sources[int(d.argmin())]]
+
+
+# Plasma's colour-scheme style of an icon (core.formats, syntax "icon"): the role of
+# each class, as the Catppuccin colour schemes of Plasma give it
+CLASS_ROLES = {"Text": "text", "ViewText": "text", "ButtonText": "text",
+               "Background": "base", "ViewBackground": "base", "ButtonBackground": "surface0",
+               "Highlight": "accent", "Accent": "accent", "ViewFocus": "accent", "ViewHover": "accent",
+               "ButtonFocus": "accent", "ButtonHover": "accent",
+               "PositiveText": "green", "NeutralText": "yellow", "NegativeText": "red"}
+
+
+def scheme_lookup(flavor, accent):
+    """{class: #new} of Plasma's colour-scheme style for a flavour and an accent."""
+    return {c: rgb2hex(resolve_target(flavor, accent, role)) for c, role in CLASS_ROLES.items()}
 
 
 def accent_choice(report):
