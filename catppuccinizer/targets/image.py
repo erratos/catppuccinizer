@@ -26,8 +26,8 @@ from pathlib import Path
 from PIL import Image
 
 from ..core import recolor
-from ..core.formats import (anim_frames, anim_info, is_animated, read_text, recolour_text,
-                            save_animation, write_text)
+from ..core.formats import (anim_frames, anim_info, is_animated, lossless_webp, read_text,
+                            recolour_text, save_animation, write_text)
 from ..core.mapping import (colour_report, note_accent_ignored, print_colours, text_colours,
                             text_lookup, uses_accent)
 from ..core.naming import output_name, planned, source_names
@@ -187,7 +187,7 @@ def write_animation(path, frames, method, grp, flavor, accent, a, dst):
         print(f"  recolouring {n} frames of {path.name}…", flush=True)
     save_animation(recolor.render_frames(path, method, grp, flavor, accent, a,
                                          quantize=dst.suffix == ".gif"),
-                   n, dst, durations, loop)
+                   n, dst, durations, loop, lossless=lossless_webp(path))
 
 
 def preview_moving(path, frames, method, grp, flavor, accent, a, dst):

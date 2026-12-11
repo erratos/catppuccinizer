@@ -389,6 +389,28 @@ class Regression(unittest.TestCase):
         self.assertTrue(self.result["ksplash_preview_lavender"])   # -m reaches the preview
 
 
+class WebpEncoding(unittest.TestCase):
+    """An animated WebP is written the way its source was stored: without loss
+    (exact) when the source was, else lossy."""
+
+    def test_follows_source(self):
+        from catppuccinizer.cli import main
+        from catppuccinizer.core.formats import lossless_webp
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            make_animations(d / "src")
+            with Image.open(d / "src/sky.webp") as im:
+                frames = [f.convert("RGB") for f in ImageSequence.Iterator(im)]
+            frames[0].save(d / "src/lossy.webp", save_all=True, append_images=frames[1:],
+                           duration=100, loop=0, quality=80)
+            self.assertEqual((lossless_webp(d / "src/sky.webp"), lossless_webp(d / "src/lossy.webp"),
+                              lossless_webp(d / "src/dots.gif")), (True, False, False))
+            with contextlib.redirect_stdout(io.StringIO()):
+                main(["image", str(d / "src/sky.webp"), str(d / "src/lossy.webp"),
+                      "--method", "lut", "-o", str(d / "out")])
+            sky, lossy = (d / "out/catppuccin-mocha-sky.webp", d / "out/catppuccin-mocha-lossy.webp")
+            self.assertEqual((lossless_webp(sky), lossless_webp(lossy)), (True, False))
+
 if __name__ == "__main__":
     if "--update" in sys.argv:
         new = run_all()

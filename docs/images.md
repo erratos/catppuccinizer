@@ -34,6 +34,12 @@ GUI's live preview shows the first frame, recoloured with the colours found on
 the whole animation, as Build uses them; analysing an animation takes longer
 than a picture (about 2.5 s for 168 frames in 1920×1080).
 
+A WebP is written the way its source was stored: without loss when every
+frame of the source was (exact, and on recoloured frames about as small as
+lossy, and four times quicker to write), else lossy at quality 90 (no visible
+difference). For 168 frames in 1920×1080 stored without loss, a build takes
+about 10 s.
+
 ## Reading the comparison images
 
 The images on this page show the same two pictures through several settings:

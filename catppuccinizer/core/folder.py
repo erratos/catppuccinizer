@@ -26,7 +26,7 @@ from pathlib import Path
 from . import recolor
 from .detect import detect_group, detect_params
 from .formats import (RASTER, SYNTAXES, anim_frames, anim_info, anim_sample, is_animated,
-                      recolour_text_file, save_animation)
+                      lossless_webp, recolour_text_file, save_animation)
 from .mapping import (apply_maps, background_of, colour_report, print_colours, text_colours,
                       text_lookup, uses_accent)
 from .parts import accent_sets
@@ -200,7 +200,7 @@ def write(fold, flavor, accents, a, out_of, done):
                 print(f"  recolouring {n} frames of {src.name}…", flush=True)
             frames = recolor.recolor_frames(anim_frames(src), *recolor.keys_plan(p.grp, flavor, acc),
                                             quantize=out.suffix.lower() == ".gif", parallel=n > 48)
-            save_animation(frames, n, out, durations, loop)
+            save_animation(frames, n, out, durations, loop, lossless=lossless_webp(src))
         else:
             jobs.append((src, out, p.method, p.grp, flavor, acc, a))
     recolor.run_jobs(jobs)
