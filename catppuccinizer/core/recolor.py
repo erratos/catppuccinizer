@@ -114,21 +114,24 @@ LUT_ONLY = {"image": "options-lut.jpg",
                        "neighbouring accents (--smooth). lutgen makes the table with the "
                        "external lutgen tool, with its own interpolation algorithms "
                        "(--lutgen-*): similar results, other trade-offs."}
+# with auto, they count only where auto chose lut (they play no part in that choice, while
+# --separation and --auto-fit do: those stay)
+LUT_WHEN = {"method": ["auto", "lut", "lut-accent"], "analysis.methods": ["lut", "lut-accent"]}
 LUT_OPTIONS = [
     Option("--keep-lum", label="Keep lightness", type=float, default=0.5, range=(0, 1), scope="method:lut",
-           when={"method": ["auto", "lut", "lut-accent"]}, image="options-keep-lum.jpg",
+           when=LUT_WHEN, image="options-keep-lum.jpg",
            help="lut: 0 = palette lightness, 1 = original lightness (default: 0.5)",
            explain="At 0 every colour takes the lightness of the palette's neutrals (crust to "
                    "text): low contrast, very Catppuccin. At 1 the original lightness is kept: "
                    "deep blacks and bright highlights, more contrast."),
     Option("--smooth", label="Accent blending", type=float, default=0.08, range=(0.01, 0.5), scope="method:lut",
-           when={"method": ["auto", "lut", "lut-accent"]}, image="options-smooth.jpg",
+           when=LUT_WHEN, image="options-smooth.jpg",
            help="lut: blend radius in Oklab; smaller = purer palette colours (default: 0.08)",
            explain="How far a colour looks for accents. Small values snap each hue to its "
                    "closest accent (distinct bands); large values blend many accents together, "
                    "towards a pastel, almost uniform tint."),
     Option("--chroma", label="Colour threshold", type=float, default=CHROMA_REF, range=(0.02, 0.3),
-           scope="method:lut", when={"method": ["auto", "lut", "lut-accent"]}, image="options-chroma.jpg",
+           scope="method:lut", when=LUT_WHEN, image="options-chroma.jpg",
            help=f"lut: how colourful a colour must be to take its accent fully; lower = more "
                 f"colourful result, higher = more muted (default: {CHROMA_REF:g})",
            explain="A colour takes its accent in proportion to how colourful it is (its Oklab "
@@ -137,7 +140,7 @@ LUT_OPTIONS = [
                    "gray, a pale sky) into plain accents; higher values keep only vivid colours "
                    "coloured, the rest towards the palette's grays."),
     Option("--dark-fade", label="Dark colour fade", type=float, default=DARK_FADE, range=(0, 1.5),
-           scope="method:lut", when={"method": ["auto", "lut", "lut-accent"]}, image="options-dark-fade.jpg",
+           scope="method:lut", when=LUT_WHEN, image="options-dark-fade.jpg",
            help=f"lut: how much dark colours lose their accent; 0 = none, higher = darker "
                 f"shadows turn gray (default: {DARK_FADE:g})",
            explain="Accents are light colours: a dark pixel given a full accent glows like neon. "

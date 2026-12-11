@@ -192,10 +192,17 @@ def condition_met(when, values, analysis=None):
     return True
 
 
+RECOLOURING = ("keys", "lut", "lut-accent", "lutgen")      # core.recolor's methods
+
+
 def analysis(report):
     """Facts `when` can use, from a `--colours` report (core.mapping.colour_report
-    entries): remappable = some colour can be changed with -m."""
-    return {"remappable": any(e["remap"] and e["colours"] for e in report)}
+    entries): remappable = some colour can be changed with -m; methods = the
+    recolouring methods used (what auto chose for each image), None when no image is
+    recoloured with one (a menu of fixed colours, an SVG)."""
+    methods = sorted({e["method"] for e in report if e["method"] in RECOLOURING})
+    return {"remappable": any(e["remap"] and e["colours"] for e in report),
+            "methods": methods or None}
 
 
 # ----------------------------------------------------------------- parsers

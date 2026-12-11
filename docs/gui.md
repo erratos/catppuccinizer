@@ -79,7 +79,9 @@ without your choices. `--port N` picks the port (`0`: any free one),
    picture (click it to enlarge). The flavours, the accents, the remapping and
    the system steps have one too. An option that has no effect with the
    current choices is greyed, and hovering it says why: `--keep-lum`,
-   `--smooth`, `--chroma` and `--dark-fade` need `auto` / `lut`, `--auto-fit`
+   `--smooth`, `--chroma` and `--dark-fade` need `auto` / `lut` (with `auto`,
+   an image it sends to `lut`: once the analysis has chosen `keys` for every
+   image, they are greyed with that reason), `--auto-fit`
    `auto`, the `--lutgen-*` ones `lutgen` (and each
    algorithm's own knobs that algorithm; the whole group stays folded until
    then), `--separation` `auto` / `keys`, `--hald-level` / `--cube-size` their
@@ -260,7 +262,8 @@ GUI without GUI code:
 - `Target.outputs()` fills the list of what Build would write;
 - `Target.colours()` fills the *Source colours* list and its `when`
   facts (`analysis.remappable`: the remap editor is shown only when something
-  can be remapped);
+  can be remapped; `analysis.methods`, the methods `auto` chose: the LUT
+  settings are greyed when it chose `keys` everywhere);
 - `explain` and `image` fill the **?** panel of an option (a step's text starts
   with what every target's step does);
 - `gui=False` keeps an option out of the forms (`--colours`: the page shows

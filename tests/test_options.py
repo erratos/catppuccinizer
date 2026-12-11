@@ -169,10 +169,25 @@ class Rules(unittest.TestCase):
         when = {"analysis.remappable": [True]}
         self.assertTrue(condition_met(when, {}))                         # not analysed yet
         self.assertFalse(condition_met(when, {}, {"remappable": False}))
-        lut = {"remap": False, "colours": []}
-        keys = {"remap": True, "colours": [{"name": "white"}]}
-        self.assertEqual(options.analysis([lut]), {"remappable": False})
-        self.assertEqual(options.analysis([lut, keys]), {"remappable": True})
+        lut = {"method": "lut", "remap": False, "colours": []}
+        keys = {"method": "keys", "remap": True, "colours": [{"name": "white"}]}
+        fixed = {"method": "fixed", "remap": False, "colours": []}
+        self.assertEqual(options.analysis([lut]), {"remappable": False, "methods": ["lut"]})
+        self.assertEqual(options.analysis([lut, keys, fixed]), {"remappable": True, "methods": ["keys", "lut"]})
+        self.assertEqual(options.analysis([fixed])["methods"], None)          # no image: nothing ruled out
+
+    def test_lut_settings_follow_what_auto_chose(self):
+        """With auto, the LUT settings count only where auto chose lut; --separation and
+        --auto-fit stay, as they decide that choice."""
+        opts = {o.dest: o for o in TARGETS["image"].all_options()}
+        auto = {"method": "auto"}
+        for d in ("keep_lum", "smooth", "chroma", "dark_fade"):
+            with self.subTest(option=d):
+                self.assertFalse(condition_met(opts[d].when, auto, {"methods": ["keys"]}))
+                self.assertTrue(condition_met(opts[d].when, auto, {"methods": ["keys", "lut"]}))
+                self.assertTrue(condition_met(opts[d].when, auto, {"methods": None}))   # unknown
+        for d in ("separation", "auto_fit"):
+            self.assertTrue(condition_met(opts[d].when, auto, {"methods": ["lut"]}))
 
     def test_range_is_checked(self):
         with self.assertRaises(SystemExit) as e:
