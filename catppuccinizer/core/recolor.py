@@ -513,10 +513,12 @@ def recolor_lut(path, cube):
 
 
 # --------------------------------------------------------------------- API
-def plan(path, a, verbose=True, memo=None):
+def plan(path, a, verbose=True, memo=None, like=()):
     """Return (method, group config or None) for one image. memo: a dict the caller
     keeps for this file (the GUI's live preview), where the analysis (per
-    --separation) and the dominant hue are kept and reused; -m is applied after."""
+    --separation) and the dominant hue are kept and reused; the colour that goes to
+    the accent is chosen by --accent-rule (like: the text colours of the theme that
+    go to it, mapping.choose_accent), -m is applied after."""
     check_method_arguments(a)
     memo = {} if memo is None else memo
     grp, err, bg_share, sharp = None, None, None, None
@@ -531,6 +533,7 @@ def plan(path, a, verbose=True, memo=None):
         flat = err < a.auto_fit and bg_share >= MIN_BG_SHARE and sharp >= MIN_SHARPNESS
         method = "keys" if flat else "lut"
     if method == "keys":
+        mapping.choose_accent(grp["colors"], getattr(a, "accent_rule", "theme"), "image", like)
         cfg = {"groups": {"image": grp}}
         apply_maps(cfg, a.map, strict=getattr(a, "strict_map", True))
     elif method == "lut-accent":

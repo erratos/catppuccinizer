@@ -51,6 +51,13 @@ def hue_of(c):
     return colorsys.rgb_to_hsv(r, g, b)[0] * 360
 
 
+def saturated(hx):
+    """Whether a '#rrggbb' colour has a hue of its own: not a gray, not near black.
+    The accent rules (core.mapping.choose_accent) choose among these."""
+    _, s, v = colorsys.rgb_to_hsv(*(hex2rgb(hx) / 255).tolist())
+    return s >= 0.25 and v >= 0.15
+
+
 def hue_dist(a, b):
     d = abs(a - b) % 360
     return min(d, 360 - d)

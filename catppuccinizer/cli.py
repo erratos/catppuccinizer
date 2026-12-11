@@ -10,7 +10,7 @@ from PIL import Image
 
 from . import __version__
 from .core import options, settings
-from .core.mapping import format_colour_report
+from .core.mapping import accent_choice, format_colour_report
 from .core.naming import dedupe, format_planned
 from .core.palette import ACCENTS, FLAVORS, TARGETS, expand
 from .core.parts import split_accents
@@ -133,6 +133,9 @@ def main(argv=None):
             with contextlib.redirect_stdout(sys.stderr):    # notes, fetching: not the list
                 items = a.target.colours(a)
             print(json.dumps(items, indent=2) if a.json else format_colour_report(items))
+            if getattr(a, "accent_rule", "theme") != "theme" and not accent_choice(items):
+                print(f"note: --accent-rule {a.accent_rule} changes nothing here: no image of "
+                      "several colours, no text of several saturated colours", file=sys.stderr)
             return
         if getattr(a, "names", False):
             with contextlib.redirect_stdout(sys.stderr):

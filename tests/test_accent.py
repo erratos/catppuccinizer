@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.dont_write_bytecode = True
 
 from catppuccinizer.cli import parse  # noqa: E402
@@ -90,3 +91,103 @@ class LutAccent(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AccentRule(unittest.TestCase):
+    """--accent-rule: which source colour goes to the accent (core.mapping.choose_accent),
+    shown where it changes something (accent_choice), the same in a theme's text and
+    images (theme), and a note when two different colours both go to it."""
+
+    @staticmethod
+    def image():
+        """The colours keys finds in a logo of two saturated colours and white."""
+        return {"blue": {"source": "#3daee9", "target": "sapphire", "share": 0.6},
+                "red": {"source": "#da4453", "target": "red", "share": 0.3},
+                "white": {"source": "#ffffff", "target": "text", "share": 0.1}}
+
+    @staticmethod
+    def text():
+        """Text colours as map_colour_counts maps them: the most used saturated -> accent."""
+        return {"blue": {"source": "#3daee9", "target": "accent", "count": 9},
+                "red": {"source": "#da4453", "target": "red", "count": 3},
+                "gray": {"source": "#31363b", "target": "surface1", "count": 9}}
+
+    def targets(self, colors, rule, kind, like=()):
+        from catppuccinizer.core.mapping import choose_accent
+        choose_accent(colors, rule, kind, like)
+        return {n: c["target"] for n, c in colors.items()}
+
+    def test_rules(self):
+        img, txt = self.image, self.text
+        self.assertEqual(self.targets(img(), "theme", "image"), {"blue": "sapphire", "red": "red", "white": "text"})
+        self.assertEqual(self.targets(img(), "single", "image"), {"blue": "sapphire", "red": "red", "white": "text"})
+        self.assertEqual(self.targets(img(), "dominant", "image")["blue"], "accent")
+        # theme: an image colour the same as a text colour going to the accent goes to it too
+        self.assertEqual(self.targets(img(), "theme", "image", like=["#3eafe8"])["blue"], "accent")
+        self.assertEqual(self.targets(img(), "theme", "image", like=["#1793d1"])["blue"], "sapphire")
+        self.assertEqual(self.targets(txt(), "theme", "text"), {"blue": "accent", "red": "red", "gray": "surface1"})
+        self.assertEqual(self.targets(txt(), "dominant", "text")["blue"], "accent")
+        self.assertEqual(self.targets(txt(), "single", "text"), {"blue": "sapphire", "red": "red", "gray": "surface1"})
+        one = {"blue": {"source": "#3daee9", "target": "accent", "count": 2},
+               "gray": {"source": "#31363b", "target": "surface1", "count": 9}}
+        self.assertEqual(self.targets(one, "single", "text")["blue"], "accent")   # the only saturated one
+        alone = {"white": {"source": "#ffffff", "target": "accent", "share": 1.0}}
+        for rule in ("theme", "dominant", "single"):
+            self.assertEqual(self.targets(dict(alone), rule, "image")["white"], "accent")
+
+    def test_when_it_changes_something(self):
+        from catppuccinizer.core.mapping import accent_choice
+        entry = lambda method, *hx, **kw: {"method": method, "colours": [{"source": h} for h in hx], **kw}  # noqa: E731
+        self.assertFalse(accent_choice([entry("keys", "#3daee9")]))                    # one colour
+        self.assertFalse(accent_choice([entry("keys", "#ffffff", "#808080")]))         # grays only
+        self.assertTrue(accent_choice([entry("keys", "#3daee9", "#ffffff")]))
+        self.assertFalse(accent_choice([entry("keys", "#3daee9", "#da4453", group="ui")]))  # Plymouth's UI
+        self.assertFalse(accent_choice([entry("lut")]))
+        self.assertFalse(accent_choice([entry("text", "#3daee9", "#ffffff")]))
+        self.assertTrue(accent_choice([entry("text", "#3daee9", "#da4453")]))
+        self.assertTrue(accent_choice([entry("vector", "#3daee9", "#da4453")]))
+
+    def test_option(self):
+        from catppuccinizer.core.target import discover
+        self.assertEqual(parse(["image", "x.png"]).accent_rule, "theme")
+        self.assertEqual(parse(["ksplash", "--accent-rule", "single"]).accent_rule, "single")
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            parse(["image", "x.png", "--accent-rule", "nope"])
+        targets = discover()
+        self.assertNotIn("accent_rule", [o.dest for o in targets["lut"].all_options()])   # no accent
+        self.assertIn("accent_rule", [o.dest for o in targets["grub"].all_options()])
+
+    def test_in_a_theme(self):
+        """A splash screen whose QML and logo have the same blue: the logo's goes to the
+        accent with theme, to its closest hue with single; a white spinner going to the
+        accent beside the blue text gets a note."""
+        import json
+        import shutil
+        import tempfile
+        from PIL import Image, ImageDraw
+        from test_regression import make_splash
+        from catppuccinizer.cli import main
+        tmp = Path(tempfile.mkdtemp(prefix="catppuccinizer-test-"))
+        self.addCleanup(shutil.rmtree, tmp, True)
+        make_splash(tmp / "s")
+        im = Image.new("RGB", (200, 100), (0, 0, 0))
+        ImageDraw.Draw(im).ellipse([10, 10, 90, 90], fill=(0x3d, 0xae, 0xe9))
+        ImageDraw.Draw(im).rectangle([110, 20, 190, 80], fill=(0xda, 0x44, 0x53))
+        im.save(tmp / "s/contents/splash/images/logo.png")
+
+        def report(rule):
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+                main(["ksplash", str(tmp / "s"), "--colours", "--json", "--accent-rule", rule])
+            items = json.loads(out.getvalue())
+            return {Path(e["source"]).name: e for e in items}
+
+        theme = report("theme")
+        logo = {c["name"]: c["target"] for c in theme["logo.png"]["colours"]}
+        self.assertEqual(logo, {"blue": "accent", "red": "red"})
+        self.assertIn("both go to the accent", theme["spin.gif"]["note"])
+        single = report("single")
+        self.assertEqual({c["name"]: c["target"] for c in single["logo.png"]["colours"]}["blue"], "sapphire")
+        text = next(e for e in single.values() if e["method"] == "text")
+        self.assertNotIn("accent", [c["target"] for c in text["colours"]])
+        self.assertNotIn("both go", single["spin.gif"]["note"] or "")

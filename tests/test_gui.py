@@ -170,10 +170,11 @@ class Gui(unittest.TestCase):
             self.assertIsNone(r.get("error"), r)
             self.assertEqual(r["items"][0]["method"], "keys")
             self.assertTrue(r["items"][0]["colours"])
-            self.assertEqual(r["facts"], {"remappable": True, "methods": ["keys"]})
+            self.assertEqual(r["facts"], {"remappable": True, "methods": ["keys"], "accent_choice": False})
             self.assertNotIn("-m", r["command"])
             r = self.call("/api/colours", {"target": "image", "values": {**values, "method": "lut"}})
-            self.assertEqual(r["facts"], {"remappable": False, "methods": ["lut"]})   # the editor is hidden
+            self.assertEqual(r["facts"], {"remappable": False, "methods": ["lut"],     # the editor is hidden
+                                          "accent_choice": False})
         self.assertIn("error", self.call("/api/colours", {"target": "lut", "values": {}}))
         self.assertIn("required", self.call("/api/colours", {"target": "image", "values": {}})["error"])
 

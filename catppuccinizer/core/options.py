@@ -53,6 +53,8 @@ from pathlib import Path
 
 from .naming import suffix_type
 
+ACCENT_RULES = ("theme", "dominant", "single")      # --accent-rule (core.mapping.choose_accent)
+
 ASSETS = Path(__file__).resolve().parent.parent / "assets"     # catppuccinizer/assets
 STAGES = ("analyse", "preview", "build", "install", "apply", "test", "restore", "configure")
 SYSTEM_STAGES = ("install", "apply", "test", "restore", "configure")
@@ -225,10 +227,12 @@ def analysis(report):
     """Facts `when` can use, from a `--colours` report (core.mapping.colour_report
     entries): remappable = some colour can be changed with -m; methods = the
     recolouring methods used (what auto chose for each image), None when no image is
-    recoloured with one (a menu of fixed colours, an SVG)."""
+    recoloured with one (a menu of fixed colours, an SVG); accent_choice =
+    --accent-rule changes something (core.mapping.accent_choice)."""
+    from .mapping import accent_choice
     methods = sorted({e["method"] for e in report if e["method"] in RECOLOURING})
     return {"remappable": any(e["remap"] and e["colours"] for e in report),
-            "methods": methods or None}
+            "methods": methods or None, "accent_choice": accent_choice(report)}
 
 
 # ----------------------------------------------------------------- parsers
@@ -352,6 +356,24 @@ COMMON = [
                    "ignored. A result is made of parts (Limine: the menu and the wallpaper; "
                    "Plymouth: each group of images and the progress bar): PART=ACCENT gives one "
                    "its own accent, e.g. -a mauve wallpaper=peach."),
+    Option("--accent-rule", label="Accent rule", choices=list(ACCENT_RULES), default="theme",
+           scope="common", when={"analysis.accent_choice": [True]}, level="tune",
+           help="which source colour goes to the accent: theme (default), dominant or single",
+           choice_help={
+               "theme": ("each its own, one theme", "In an image, a colour alone goes to the "
+                         "accent; in a text (QML, SVG, theme.txt), the most used saturated colour. "
+                         "In a theme that has both, an image colour the same as that text colour "
+                         "goes to the accent too."),
+               "dominant": ("main colour", "The most present saturated colour goes to the "
+                            "accent, in an image of several colours too: the accent then "
+                            "changes its main colour."),
+               "single": ("only if alone", "Only a colour alone goes to the accent: with "
+                          "several saturated colours, in a text too, each goes to its closest "
+                          "Catppuccin hue and the accent changes nothing.")},
+           explain="Each source colour goes to the closest Catppuccin colour; one of them, at "
+                   "most, goes to the accent you choose (-a) instead. This says which. The "
+                   "others are not changed by it, and -m still changes any of them. Shown "
+                   "only when the choice changes something for these sources."),
     Option("-m", "--map", label="Colour remapping", nargs="+", extend=True, default=[], metavar="NAME=TARGET", kind="map",
            scope="common", when={"analysis.remappable": [True]}, level="advanced",
            help="override the colour mapping: white=mauve, ui.white=text, '#ffad03=peach'",

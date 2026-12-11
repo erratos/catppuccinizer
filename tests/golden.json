@@ -346,7 +346,7 @@
     ],
     "group": null,
     "method": "keys",
-    "note": "animation, 3 frames",
+    "note": "animation, 3 frames; #ffffff and the text colour #3daee9 both go to the accent: check that text over it still reads (--preview), or change one with -m",
     "part": "animations",
     "remap": true,
     "source": "contents/splash/images/spin.gif"

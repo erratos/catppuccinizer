@@ -10,6 +10,7 @@ What the options shared by every target mean, and how colours are chosen.
 |---|---|
 | `-f, --flavor` | `latte`, `frappe`, `macchiato`, `mocha` (default) or `all`; several can be given |
 | `-a, --accent` | accent colour(s) used for colours mapped to `accent` (default: `mauve`), or `all` (the 14 accents: one result per accent for what uses one; `--install` / `--apply` / `--test` need a single one); `PART=ACCENT` for one [part](#parts-an-accent-each) |
+| `--accent-rule` | which source colour goes to the accent: `theme` (default), `dominant` or `single` ([accent rule](#which-colour-goes-to-the-accent)) |
 | `-m, --map` | `NAME=TARGET …`: change where a source colour goes; repeated `-m` add up |
 | `--preview` | only render one before/after image per source, for the first flavour and accent, in `<out>/previews/`, nothing else ([previews](#previews)) |
 | `-o, --out` | output folder (`themes/`, `images/` or `luts/` by default) |
@@ -119,9 +120,9 @@ effect:
 
 | Target | Method (default) | Why | Accent (`-a`) used | `--map` (`-m`) used |
 |---|---|---|---|---|
-| `plymouth` | always `keys` (no `--method`) | boot themes are flat art; colours are detected at each run | when a colour goes to `accent` (single-colour themes by default); the progress bar follows it (`-a bar=ACCENT` for its own) | yes |
-| `image` | `auto`: `keys` or `lut` | `keys` when the detected colours rebuild the image (fit error under 6), a plain background covers at least 35 % of it and its edges are crisp; `lut` otherwise. `auto` never picks `lut-accent` or `lutgen` | `keys`: when a colour goes to `accent` (typically a single-colour design). `lut-accent`: the dominant hue. `lut`, `lutgen`: never | `keys` only |
-| `image` (SVG) | vector, colours replaced in the file | nothing is rasterised | when a colour goes to `accent` (the most used saturated colour, by default) | yes |
+| `plymouth` | always `keys` (no `--method`) | boot themes are flat art; colours are detected at each run | when a colour goes to `accent` ([which one](#which-colour-goes-to-the-accent)); the progress bar follows it (`-a bar=ACCENT` for its own) | yes |
+| `image` | `auto`: `keys` or `lut` | `keys` when the detected colours rebuild the image (fit error under 6), a plain background covers at least 35 % of it and its edges are crisp; `lut` otherwise. `auto` never picks `lut-accent` or `lutgen` | `keys`: when a colour goes to `accent` ([which one](#which-colour-goes-to-the-accent)). `lut-accent`: the dominant hue. `lut`, `lutgen`: never | `keys` only |
+| `image` (SVG) | vector, colours replaced in the file | nothing is rasterised | when a colour goes to `accent` ([which one](#which-colour-goes-to-the-accent)) | yes |
 | `limine` | menu: fixed colours; wallpaper: `auto`, like `image` | | always, for the menu (branding and highlighted help); the wallpaper as for `image` | wallpaper, with `keys` |
 | `ksplash` | QML / SVG colours replaced; images `auto`, like `image`; animations `keys` | | when a QML / SVG colour or an image recoloured with `keys` goes to `accent` | everywhere, except images recoloured with a LUT |
 | `grub` | `theme.txt` colours replaced; images `auto`, like `image` | | when a `theme.txt` colour or an image recoloured with `keys` goes to `accent` | everywhere, except images recoloured with a LUT |
@@ -145,6 +146,44 @@ takes the accent); on flat art, `--method keys` and map a colour to it
 (`-m white=accent`). The [graphical interface](gui.md) dims the accents when
 the chosen method cannot use them.
 
+## Which colour goes to the accent
+
+Each source colour goes to the closest Catppuccin colour; one of them, at
+most, goes to the accent (`-a`) instead. `--accent-rule` says which, for the
+images recoloured with `keys` (animations included) and the colours written
+in text files (QML, SVG, `theme.txt`). A photo recoloured with a LUT has no
+source colour to choose from; `-m` still changes any colour afterwards.
+
+| Rule | Image (`keys`) | Text (QML, SVG, `theme.txt`) |
+|---|---|---|
+| `theme` (default) | a colour alone goes to the accent; with several, none | the most used saturated colour |
+| | in a theme that has both (ksplash, GRUB, a TOML target with a text part): an image colour the same as a text colour that goes to the accent goes to it too | |
+| `dominant` | the most present saturated colour, also among several | the most used saturated colour |
+| `single` | a colour alone; with several, none | the only saturated colour; with several, none |
+
+So `theme` changes nothing for an image alone (`image`, the wallpapers,
+Limine, Plymouth), and keeps a theme's logo and its text in the same colour.
+`dominant` makes the accent recolour the main colour of an image of several
+colours (a wallpaper turns to the accent); `single` keeps a text of several
+colours in its own hues, the accent changing nothing there. Plymouth's UI
+group (the password box) never goes to the accent.
+
+The [graphical interface](gui.md) shows the rule under the accents only when
+the rules give different results for the source chosen; with
+`--colours`, the command says when the rule given changes nothing.
+
+When a theme's image colour and a different text colour both go to the
+accent (a white spinner and blue text in a splash screen), they end up the
+same: text drawn over that image may no longer read. The command and
+`--colours` add a note; look at it with `--preview` (or `--test`) and change
+one with `-m` if needed:
+
+```
+  images/spin.gif: 3 frames
+    white      #ffffff -> accent
+    note: #ffffff and the text colour #3daee9 both go to the accent: check that text over it still reads (--preview), or change one with -m
+```
+
 ## Automatic detection
 
 The original colours are detected and given a name (`white`, `blue`,
@@ -159,7 +198,7 @@ angular: background #000000
 
 In short: whites and grays go to `text` (or the neutral ramp, by lightness),
 each hue to the closest Catppuccin colour, and a design made of a single
-colour goes to `accent`. Anti-aliasing, glow, shading and transparency are
+colour goes to `accent` (see [which colour goes to the accent](#which-colour-goes-to-the-accent)). Anti-aliasing, glow, shading and transparency are
 preserved.
 
 ## Separating colours

@@ -6,9 +6,10 @@ from collections import Counter
 
 import numpy as np
 
+from .detect import UI_GROUP
 from .formats import collect_text_colours
 from .palette import (AUTO_HUE_TARGETS, TARGETS, colour_name, hex2rgb, hue_dist, hue_of, rgb,
-                      rgb2hex, srgb_to_oklab)
+                      rgb2hex, saturated, srgb_to_oklab)
 
 # neutral roles from background to foreground
 RAMP = ["base", "surface0", "surface1", "surface2", "overlay0", "overlay1", "overlay2",
@@ -81,6 +82,63 @@ def map_colour_counts(counts):
     return colors
 
 
+# --accent-rule (core.options): which source colour goes to the accent
+SAME_COLOUR = 0.05      # Oklab distance under which two source colours are the same one
+
+
+def nearest_hue(hx):
+    """The Catppuccin hue closest to a '#rrggbb' colour's."""
+    ref = {t: hue_of(rgb("mocha", t)) for t in AUTO_HUE_TARGETS}
+    hue = hue_of(hex2rgb(hx))
+    return min(ref, key=lambda t: hue_dist(hue, ref[t]))
+
+
+def same_colour(a, b):
+    """Whether two '#rrggbb' colours are the same one (SAME_COLOUR)."""
+    return float(np.linalg.norm(srgb_to_oklab(hex2rgb(a)) - srgb_to_oklab(hex2rgb(b)))) < SAME_COLOUR
+
+
+def choose_accent(colors, rule, kind, like=()):
+    """Which colour of colors goes to the accent, by --accent-rule. colors is mapped
+    already by its kind's own rule: "text" (map_colour_counts) sends its most used
+    saturated colour, "image" (core.detect.auto_targets: the colours of an image
+    found by keys) a colour alone. rule:
+    - theme: that rule, and in an image a colour the same as one of like (the text
+      colours of the theme that go to the accent) goes to it too;
+    - dominant: the most present saturated colour, in an image of several too;
+    - single: only a colour alone in an image, or the only saturated colour of a
+      text (with several, each goes to its closest hue).
+    Before -m, which comes after and wins."""
+    if rule == "theme" or rule is None:
+        if kind == "image" and like:
+            for c in colors.values():
+                if any(same_colour(c["source"], x) for x in like):
+                    c["target"] = "accent"
+        return
+    sat = sorted((c for c in colors.values() if saturated(c["source"])),
+                 key=lambda c: -c.get("share", c.get("count", 0)))
+    if rule == "dominant" and kind == "image" and len(colors) > 1 and sat:
+        sat[0]["target"] = "accent"
+    elif rule == "single" and kind == "text" and len(sat) > 1:
+        for c in sat:
+            if c["target"] == "accent":
+                c["target"] = nearest_hue(c["source"])
+
+
+def accent_choice(report):
+    """Whether --accent-rule changes anything for these sources (a `--colours`
+    report): an image with several colours, one of them saturated, or a text with
+    several saturated colours. Images in a LUT method have none to choose from."""
+    for e in report:
+        cs = e.get("colours") or []
+        sat = sum(saturated(c["source"]) for c in cs)
+        if e["method"] == "keys" and len(cs) > 1 and sat and e.get("group") != UI_GROUP:
+            return True
+        if e["method"] in ("text", "vector") and sat > 1:
+            return True
+    return False
+
+
 def uses_accent(colors):
     return any(c["target"] == "accent" for c in colors.values())
 
@@ -100,11 +158,14 @@ def resolve_target(flavor, accent, target):
     return rgb(flavor, accent if target == "accent" else target)
 
 
-def text_colours(files, maps, strict=True, group="text", syntax=None):
+def text_colours(files, maps, strict=True, group="text", syntax=None, rule="theme"):
     """The colours written in text files (QML, SVG, theme files: core.formats), mapped
-    to Catppuccin roles (map_colour_counts), after -m. group: its name for -m GROUP.NAME;
-    syntax: how they are written (None: from each file's extension)."""
-    cfg = {"groups": {group: {"colors": map_colour_counts(collect_text_colours(files, syntax))}}}
+    to Catppuccin roles (map_colour_counts, then choose_accent by rule), after -m.
+    group: its name for -m GROUP.NAME; syntax: how they are written (None: from
+    each file's extension)."""
+    colors = map_colour_counts(collect_text_colours(files, syntax))
+    choose_accent(colors, rule, "text")
+    cfg = {"groups": {group: {"colors": colors}}}
     apply_maps(cfg, maps, strict=strict)
     return cfg["groups"][group]["colors"]
 

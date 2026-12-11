@@ -205,10 +205,12 @@ class Rules(unittest.TestCase):
         self.assertTrue(condition_met(when, {}))                         # not analysed yet
         self.assertFalse(condition_met(when, {}, {"remappable": False}))
         lut = {"method": "lut", "remap": False, "colours": []}
-        keys = {"method": "keys", "remap": True, "colours": [{"name": "white"}]}
+        keys = {"method": "keys", "remap": True, "colours": [{"name": "white", "source": "#ffffff"}]}
         fixed = {"method": "fixed", "remap": False, "colours": []}
-        self.assertEqual(options.analysis([lut]), {"remappable": False, "methods": ["lut"]})
-        self.assertEqual(options.analysis([lut, keys, fixed]), {"remappable": True, "methods": ["keys", "lut"]})
+        self.assertEqual(options.analysis([lut]), {"remappable": False, "methods": ["lut"],
+                                                   "accent_choice": False})
+        self.assertEqual(options.analysis([lut, keys, fixed]), {"remappable": True, "methods": ["keys", "lut"],
+                                                                "accent_choice": False})
         self.assertEqual(options.analysis([fixed])["methods"], None)          # no image: nothing ruled out
 
     def test_lut_settings_follow_what_auto_chose(self):

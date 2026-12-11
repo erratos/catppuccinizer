@@ -27,8 +27,8 @@ from . import recolor
 from .detect import detect_group, detect_params
 from .formats import (RASTER, SYNTAXES, anim_frames, anim_info, anim_sample, is_animated,
                       lossless_webp, recolour_text_file, save_animation)
-from .mapping import (apply_maps, background_of, colour_report, print_colours, text_colours,
-                      text_lookup, uses_accent)
+from .mapping import (apply_maps, background_of, choose_accent, colour_report, print_colours,
+                      same_colour, text_colours, text_lookup, uses_accent)
 from .parts import accent_sets
 from .system import source_file
 
@@ -79,6 +79,8 @@ class Picture:
     grp: dict = None
     frames: tuple = None       # animation: (count, durations, loop)
     listed: bool = True        # False: its colours are another picture's (--colours skips it)
+    clash: str = None          # a note: one of its colours and a different text colour both
+                               # go to the accent (check that text over it still reads)
 
     @property
     def uses_accent(self):
@@ -120,28 +122,50 @@ def analyse(root, parts, a, verbose=True):
             texts[part.name].append(f)
         else:
             pictures.append((f, part.name))
+    rule = getattr(a, "accent_rule", "theme")
     for p in parts:
         if p.kind == "text":
-            colors = text_colours(texts[p.name], a.map, strict=False, group=p.name, syntax=p.syntax)
+            colors = text_colours(texts[p.name], a.map, strict=False, group=p.name, syntax=p.syntax,
+                                  rule=rule)
             fold.texts[p.name] = Texts(p.label or p.name, p.syntax, texts[p.name], colors)
             if verbose and colors:
                 print(f"  {p.label or p.name} colours")
                 print_colours(colors)
+    # the text colours that go to the accent (-m included): with --accent-rule theme,
+    # the same colour in an image goes to it too
+    like = [c["source"] for t in fold.texts.values() for c in t.colors.values() if c["target"] == "accent"]
     for f, part in pictures:
-        fold.pictures[f] = picture(f, part, a, f.relative_to(root), verbose)
+        fold.pictures[f] = pic = picture(f, part, a, f.relative_to(root), verbose, like)
+        pic.clash = clash(pic, like)
+        if verbose and pic.clash:
+            print(f"    note: {pic.clash}")
     return fold
 
 
-def picture(f, part, a, name=None, verbose=True):
-    """Analyse one image or animation of a part (name: how to print it)."""
+def clash(pic, like):
+    """A note when a colour of the picture goes to the accent while a different text
+    colour does too: they end up the same, and a text drawn over it may not read."""
+    if not like or pic.grp is None or pic.method not in ("keys", "anim"):
+        return None
+    for c in pic.grp["colors"].values():
+        if c["target"] == "accent" and not any(same_colour(c["source"], x) for x in like):
+            return (f"{c['source']} and the text colour {like[0]} both go to the accent: check "
+                    "that text over it still reads (--preview), or change one with -m")
+    return None
+
+
+def picture(f, part, a, name=None, verbose=True, like=()):
+    """Analyse one image or animation of a part (name: how to print it; like: the
+    text colours of the folder that go to the accent, mapping.choose_accent)."""
     if is_animated(f):
         n, durations, loop = anim_info(f)
         grp = detect_group(anim_sample(f, n), is_ui=False, params=detect_params(a.separation))
+        choose_accent(grp["colors"], getattr(a, "accent_rule", "theme"), "image", like)
         apply_maps({"groups": {"image": grp}}, a.map, strict=False)
         pic, what = Picture(part, "anim", grp, (n, durations, loop)), f"{n} frames"
     else:
         a.strict_map = False                  # a name of -m may be in only some files
-        method, grp = recolor.plan(f, a, verbose=False)
+        method, grp = recolor.plan(f, a, verbose=False, like=like)
         pic, what = Picture(part, method, grp), method
     if verbose:
         print(f"  {name or f.name}: {what}")
@@ -167,10 +191,11 @@ def colours(fold, name=None):
         if not p.listed:
             continue
         if p.method == "anim":
+            note = "; ".join(x for x in (f"animation, {p.frames[0]} frames", p.clash) if x)
             out.append(colour_report(name(f), "keys", p.grp["colors"], background=background_of(p.grp),
-                                     note=f"animation, {p.frames[0]} frames", part=p.part))
+                                     note=note, part=p.part))
         else:
-            out.append(recolor.colour_report(name(f), p.method, p.grp, part=p.part))
+            out.append(recolor.colour_report(name(f), p.method, p.grp, note=p.clash, part=p.part))
     return out
 
 

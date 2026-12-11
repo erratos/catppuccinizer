@@ -23,7 +23,7 @@ class LutTarget(Target):
     help = "export the colour look-up table (Hald CLUT, .cube)"
     default_out = "luts"
     default_accent = ()
-    unused_common = ("accent", "map", "preview")      # a LUT has no accent, no source colours
+    unused_common = ("accent", "accent_rule", "map", "preview")      # a LUT has no accent, no source colours
 
     def options(self):
         return [

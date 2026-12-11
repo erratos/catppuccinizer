@@ -149,7 +149,8 @@ class ImageTarget(Target):
 
 def vector_colours(path, a):
     """Colours written in an SVG, mapped to Catppuccin roles, after -m."""
-    return text_colours([path], a.map, strict=a.strict_map, group="svg")
+    return text_colours([path], a.map, strict=a.strict_map, group="svg",
+                        rule=getattr(a, "accent_rule", "theme"))
 
 
 def images(a):

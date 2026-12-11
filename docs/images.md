@@ -171,6 +171,7 @@ rasterised, so the result scales like the original. `-m` works as for images
 | `--chroma` | `0.1` | lut, lut-accent: chroma from which a colour fully takes its accent (0.02 to 0.3); lower = more colourful |
 | `--dark-fade` | `0.75` | lut, lut-accent: how much dark colours lose their accent (0 to 1.5); 0 = none |
 | `-a` | `all` | accent(s) for colours mapped to `accent` (keys, lut-accent), or `all`; `NAME=ACCENT` for one image (`-a mauve logo=peach`) |
+| `--accent-rule` | `theme` | which colour goes to the accent: `theme`, `dominant` (also the main colour of an image of several) or `single` ([details](colours.md#which-colour-goes-to-the-accent)) |
 | `-m, --map` | | `NAME=TARGET …` overrides (keys, SVG) |
 | `--preview` | | only render before/after images in `<out>/previews/`, first flavour and accent (`keys`: and the separation panel) |
 | `--list` | | list the wallpapers of `/usr/share/wallpapers`, `/usr/share/backgrounds`, `~/.local/share/wallpapers`, then wallpaper sites to download more from (Wallhaven, KDE Store, Unsplash; the GUI searches the first two itself) |

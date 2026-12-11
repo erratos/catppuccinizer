@@ -69,6 +69,8 @@ tests/
 | `detect.detect_group(paths, is_ui, params)` / `detect.detect_params(separation)` | detect the background and source colours of images, with automatic targets; the thresholds (`DetectParams`) from `--separation` (the default gives the default thresholds) |
 | `mapping.apply_maps(cfg, maps, strict)` | apply `-m NAME=TARGET` to `{"groups": {name: group}}` |
 | `mapping.map_colour_counts(counts)` | map a `{#hex: count}` list (QML, SVG, CSS…) to Catppuccin roles |
+| `mapping.choose_accent(colors, rule, kind, like)` | `--accent-rule` on automatically mapped colours (`kind` "image" or "text"), before `-m`: which one goes to `accent`; `like`, the text colours that go to it (rule `theme`: an image colour `same_colour` as one goes to it too) |
+| `mapping.accent_choice(report)` | whether the rules give different results for a `--colours` report (an image of several colours, a text of several saturated ones; not Plymouth's UI group) |
 | `mapping.resolve_target(flavor, accent, target)` | target name -> RGB |
 | `mapping.colour_report(source, method, colors, ..., part, accent)` / `recolor.colour_report(path, method, grp, part=)` | one entry of `--colours` (names as `-m` accepts them, source, target, share; the part it belongs to and whether it uses the accent) |
 | `parts.accent_sets(args, using)` / `check_parts(args, known)` / `note_unused(args, using)` / `single(args, parts)` | the results to write from `-a` (`PART=ACCENT` entries: `args.part_accents`), each with its accent per part and the accent of its output name |
@@ -409,7 +411,7 @@ option), then:
 | `scope` | `common`, `method` / `method:<name>` (core) or `target` (default) |
 | `stage` | `analyse`, `preview`, `build` (default), `install`, `apply`, `test`, `restore`; the GUI makes a button of each `preview` option, next to Build |
 | `sudo` | `"run"`: the command must run as root |
-| `when` | when it matters: `{"method": ["lutgen"]}` (another option's value) or `{"analysis.remappable": [True]}` (a fact from `--colours`: `remappable`, `methods`; the GUI hides what `remappable` rules out and greys the rest, with the reason); `method:<name>` options get `{"method": [<name>]}` |
+| `when` | when it matters: `{"method": ["lutgen"]}` (another option's value) or `{"analysis.remappable": [True]}` (a fact from `--colours`: `remappable`, `methods`, `accent_choice`; the GUI hides what `remappable` or `accent_choice` rules out and greys the rest, with the reason); `method:<name>` options get `{"method": [<name>]}` |
 | `needs` | options of which one must be given for this one to have an effect (Limine's `--style`: `["wallpaper"]`): the command line notes it, the GUI greys the option and says why; `recolor.method_options(needs=…)` puts it on every method option |
 | `unless` | options it cannot go with: the command line refuses both (`use either …`), the GUI greys the other one |
 | `empty` | what leaving it empty does, when worth saying (Limine's `--wallpaper`: only the menu colours change): shown by the GUI while it is empty |

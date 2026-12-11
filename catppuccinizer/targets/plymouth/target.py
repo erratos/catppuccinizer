@@ -24,8 +24,8 @@ from pathlib import Path
 from PIL import Image
 
 from ...core.detect import DEFAULT_SEPARATION, UI_GROUP, detect_group, detect_params, open_image
-from ...core.mapping import (apply_maps, background_of, colour_report, note_accent_ignored,
-                             print_colours, uses_accent)
+from ...core.mapping import (apply_maps, background_of, choose_accent, colour_report,
+                             note_accent_ignored, print_colours, uses_accent)
 from ...core.palette import ACCENTS, FLAVOR_TITLES, FLAVORS, PALETTES, color_args, rgb
 from ...core.naming import output_name, planned, slug
 from ...core.options import PREVIEW_ANIMATION, Option, previewing, step
@@ -308,9 +308,14 @@ def group_images(paths):
     return dict(sorted(groups.items(), key=lambda kv: (kv[0] == UI_GROUP, -len(kv[1]))))
 
 
-def detect(theme, separation=DEFAULT_SEPARATION):
+def detect(theme, separation=DEFAULT_SEPARATION, rule="theme"):
+    """The colours of each image group, the one going to the accent by --accent-rule
+    (the UI group's colours never do)."""
     params = detect_params(separation)
     groups = {g: detect_group(paths, g == UI_GROUP, params) for g, paths in theme.groups.items()}
+    for g, grp in groups.items():
+        if g != UI_GROUP:
+            choose_accent(grp["colors"], rule, "image")
     cfg = {"bar_gap": 20, "bar_width": 0.5, "groups": groups}
     anim = next((g for g in groups.values() if g is not groups.get(UI_GROUP)), None)
     if anim:
@@ -588,7 +593,7 @@ def colours(a):
     out = []
     for arg in themes_of(a):
         theme = Theme(find_theme(arg))
-        cfg = detect(theme, a.separation)
+        cfg = detect(theme, a.separation, a.accent_rule)
         apply_maps(cfg, a.map)
         several = len(cfg["groups"]) > 1
         for g, grp in cfg["groups"].items():
@@ -632,7 +637,7 @@ def outputs(a):
         theme = Theme(find_theme(arg))
         if not theme.groups:
             continue
-        cfg = detect(theme, a.separation)
+        cfg = detect(theme, a.separation, a.accent_rule)
         apply_maps(cfg, a.map)
         _, sets = results(theme, cfg, a)
         status = not a.no_status and theme.adi_template
@@ -658,7 +663,7 @@ def build(a):
         if not theme.groups:
             print(f"{theme.title}: no PNG images, nothing to recolour")
             continue
-        cfg = detect(theme, a.separation)
+        cfg = detect(theme, a.separation, a.accent_rule)
         apply_maps(cfg, a.map)
         print_mapping(theme, cfg)
 

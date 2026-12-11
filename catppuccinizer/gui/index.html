@@ -661,7 +661,7 @@ function whenMet(when, useAnalysis = true) {
 const shown = (o) => whenMet(o.when);
 // Facts of the analysis that hide what they rule out (the remap editor, for a source with
 // nothing to remap); the others grey it, with the reason (factReason).
-const HIDING_FACTS = new Set(["remappable"]);
+const HIDING_FACTS = new Set(["remappable", "accent_choice"]);
 function factReason(fact, allowed) {
   if (fact === "methods") {
     const n = (colourResult()?.items || []).filter((it) => RECOLOURING.includes(it.method)).length;
@@ -669,6 +669,7 @@ function factReason(fact, allowed) {
     return `Not used: ${m} chose ${analysis().methods.join(" and ")} for ${n > 1 ? `all ${n} images` : "this image"} (this setting is for ${allowed.join(" or ")})`;
   }
   if (fact === "remappable") return "Nothing in this source can be remapped: it has no source colours (a LUT method)";
+  if (fact === "accent_choice") return "Every rule gives the same here: no image of several colours, no text of several saturated colours";
   return `Not used with this source (${fact})`;
 }
 // core.options.RECOLOURING
@@ -697,7 +698,7 @@ function offReason(o) {
 }
 const analysisOnly = (when) => Object.fromEntries(Object.entries(when || {}).filter(([k]) => k.startsWith("analysis.") && HIDING_FACTS.has(k.slice(9))));
 // common options with their own place in the page; the others go to the Options card
-const COMMON_WIDGETS = new Set(["flavor", "accent", "map", "preview", "out", "suffix", "dry_run"]);
+const COMMON_WIDGETS = new Set(["flavor", "accent", "accent_rule", "map", "preview", "out", "suffix", "dry_run"]);
 // the system steps: one button each, in this order (core.options.STEPS)
 const steps = () => cur().options.filter((o) => o.role === "step" && o.dest !== "configure");
 // the options of the steps that touch the system, and of the analysis, get their own groups
@@ -988,6 +989,7 @@ function coloursCard(t, hasSource) {
       acc.length ? h("button", { class: "btn small ghost", onclick: () => setVal("accent", undefined, true) }, `Default (${dflt.join(", ")})`) : null,
       h("span", { class: "hint", id: "accenthint", style: { margin: 0 } })));
     updateAccentHint();
+    if (opt("accent_rule")) out.push(accentRuleField(opt("accent_rule")));
   }
   out.push(costLine(t, fl, ac));
 
@@ -1316,6 +1318,22 @@ function optionsCard(options) {
     out.push(d);
   }
   return out;
+}
+
+// --accent-rule: which source colour goes to the accent, a button per rule with a few words
+// on it (choice_help), as the methods; under the accents, shown only when the analysis
+// says the rules differ for this source (analysis.accent_choice: refreshVisibility)
+function accentRuleField(o) {
+  const chosen = vals()[o.dest] ?? o.default, help = o.choice_help || {};
+  const [q, panel] = helpParts(o);
+  return h("div", { "data-dest": o.dest, style: { marginTop: "12px" } },
+    h("div", { class: "label" }, h("span", {}, nice(o), q)), panel,
+    h("div", { class: "methods" }, o.choices.map((c) => h("button", {
+      class: c === chosen ? "on" : "", title: c === o.default ? "default" : null,
+      onclick: () => setVal(o.dest, c === o.default ? undefined : c, true) },
+      h("b", {}, c, c === o.default ? h("small", { class: "dflt" }, " default") : null),
+      help[c] ? h("small", {}, help[c][0]) : null))),
+    h("p", { class: "mdesc" }, help[chosen]?.[1] || ""));
 }
 
 // ------------------------------------------------------------------ method
