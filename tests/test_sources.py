@@ -1,6 +1,7 @@
 """Where sources come from (core.sources): the system locations (Target.locations,
-sections of items: what is installed on the system) and the other sources
-(Target.links, web pages), for the GUI and --list."""
+sections of items: what is installed on the system), the other sources
+(Target.links, web pages), for the GUI and --list, and an archive given as a
+source."""
 import contextlib
 import io
 import os
@@ -8,6 +9,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 from unittest import mock
 
@@ -19,9 +21,10 @@ sys.path.insert(0, str(HERE))
 sys.dont_write_bytecode = True
 
 from catppuccinizer.cli import main  # noqa: E402
-from catppuccinizer.core import sources  # noqa: E402
+from catppuccinizer.core import sources, wallpapers  # noqa: E402
+from catppuccinizer.core.naming import source_names  # noqa: E402
 from catppuccinizer.core.target import discover  # noqa: E402
-from catppuccinizer.targets import ksplash, limine  # noqa: E402
+from catppuccinizer.targets import image, ksplash, limine  # noqa: E402
 from catppuccinizer.targets.plymouth import target as plymouth  # noqa: E402
 from test_regression import FIXTURES, LIMINE_CONF, make_splash  # noqa: E402
 
@@ -208,3 +211,102 @@ class Installed(Tmp):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def zip_of(arc, folders):
+    """arc, a .zip of folders (each under its own name), returned."""
+    with zipfile.ZipFile(arc, "w") as z:
+        for d in folders:
+            for f in sorted(d.rglob("*")):
+                if f.is_file():
+                    z.write(f, f.relative_to(d.parent).as_posix())
+    return arc
+
+
+class Archives(Tmp):
+    """An archive given as a source: unpacked once into the cache, then the theme
+    folder (or the images) found in it."""
+
+    def setUp(self):
+        super().setUp()
+        env = mock.patch.dict(os.environ, {"CATPPUCCINIZER_CACHE": str(self.tmp / "cache")})
+        env.start()
+        self.addCleanup(env.stop)
+
+    def themes(self, *names, marker="theme.txt"):
+        out = []
+        for n in names:
+            (self.tmp / "src" / n).mkdir(parents=True)
+            (self.tmp / "src" / n / marker).write_text("x")
+            out.append(self.tmp / "src" / n)
+        return out
+
+    def test_unpacked_once(self):
+        arc = zip_of(self.tmp / "My Theme.zip", self.themes("neon"))
+        root = sources.unpacked(arc)
+        self.assertEqual((root.name, root.parent.parent), ("my-theme", self.tmp / "cache/archives"))
+        made = (root / "neon/theme.txt").stat().st_mtime_ns
+        os.utime(root / "neon/theme.txt", ns=(1, 1))
+        self.assertEqual(sources.unpacked(arc), root)                      # reused, not unpacked again
+        self.assertEqual((root / "neon/theme.txt").stat().st_mtime_ns, 1)
+        self.assertNotEqual(made, 1)
+        zip_of(arc, self.themes("other"))                                  # another archive, same name
+        self.assertNotEqual(sources.unpacked(arc), root)
+        (self.tmp / "bad.zip").write_bytes(b"not a zip")
+        with self.assertRaisesRegex(SystemExit, "bad.zip"):
+            sources.unpacked(self.tmp / "bad.zip")
+
+    def test_theme_in(self):
+        self.assertIsNone(sources.theme_in(str(self.tmp), "theme.txt", "theme"))     # a folder
+        self.assertIsNone(sources.theme_in(str(self.tmp / "none.zip"), "theme.txt", "theme"))
+        one = zip_of(self.tmp / "one.zip", self.themes("a"))
+        self.assertEqual(sources.theme_in(str(one), "theme.txt", "theme").name, "a")
+        two = zip_of(self.tmp / "two.zip", self.themes("b", "c"))
+        with self.assertRaisesRegex(SystemExit, r"two.zip holds 2 themes: give one of these folders\n.*/b\n.*/c$"):
+            sources.theme_in(str(two), "theme.txt", "theme")
+        with self.assertRaisesRegex(SystemExit, "none.zip is not a theme: no x.txt in it"):
+            sources.theme_in(str(zip_of(self.tmp / "none.zip", self.themes("d"))), "x.txt", "theme")
+
+    def test_every_folder_target(self):
+        grub = zip_of(self.tmp / "grub.zip", self.themes("vimix"))
+        self.assertEqual(discover()["grub"].resolve(str(grub)).name, "vimix")
+        ply = self.tmp / "src/glow"
+        shutil.copytree(FIXTURES / "glow_mini", ply)
+        self.assertEqual(plymouth.find_theme(str(zip_of(self.tmp / "glow.zip", [ply]))).name, "glow")
+        splash = self.tmp / "src/Splash Pack"
+        make_splash(splash)
+        self.assertEqual(ksplash.resolve(str(zip_of(self.tmp / "splash.zip", [splash]))).name, "Splash Pack")
+
+    def test_image_archive(self):
+        pkg = self.tmp / "src/Mountain"
+        png(pkg / "contents/images/1920x1080.png", (8, 4))
+        png(pkg / "contents/images/3840x2160.png", (16, 8))
+        png(self.tmp / "src/loose/sky.jpg")
+        arc = zip_of(self.tmp / "walls.zip", [pkg, self.tmp / "src/loose"])
+        files = image.collect([arc])
+        self.assertEqual([f.relative_to(sources.unpacked(arc)).as_posix() for f in files],
+                         ["Mountain/contents/images/3840x2160.png", "loose/sky.jpg"])
+        self.assertEqual(list(source_names(files).values()), ["mountain", "sky"])
+        self.assertEqual([f.name for f in image.collect([self.tmp / "src"])], ["3840x2160.png", "sky.jpg"])
+        out = self.tmp / "out"
+        with contextlib.redirect_stdout(io.StringIO()):
+            main(["image", str(arc), "-o", str(out), "-f", "mocha", "--method", "lut"])
+        self.assertEqual(sorted(f.name for f in out.iterdir()),
+                         ["catppuccin-mocha-mountain.png", "catppuccin-mocha-sky.jpg"])      # lut: no accent
+
+    def test_wallpaper_given(self):
+        pkg = self.tmp / "src/Mountain"
+        png(pkg / "contents/images/1920x1080.png", (8, 4))
+        png(pkg / "contents/images/3840x2160.png", (16, 8))
+        self.assertEqual(wallpapers.given_image(pkg).name, "3840x2160.png")
+        self.assertEqual(wallpapers.given_image(zip_of(self.tmp / "one.zip", [pkg])).name, "3840x2160.png")
+        png(self.tmp / "src/loose/a.png")
+        png(self.tmp / "src/loose/b.png")
+        with self.assertRaisesRegex(SystemExit, "two.zip holds 2 images: give one of these"):
+            wallpapers.given_image(zip_of(self.tmp / "two.zip", [self.tmp / "src/loose"]))
+        with self.assertRaisesRegex(SystemExit, "is a folder, not an image or a KDE wallpaper package"):
+            wallpapers.given_image(self.tmp / "src/loose")
+        (self.tmp / "src/text").mkdir()
+        (self.tmp / "src/text/x.txt").write_text("x")
+        with self.assertRaisesRegex(SystemExit, "empty.zip: no image in it"):
+            wallpapers.given_image(zip_of(self.tmp / "empty.zip", [self.tmp / "src/text"]))

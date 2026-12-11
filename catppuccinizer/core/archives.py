@@ -1,5 +1,6 @@
-"""Archives (.zip, .tar, .tar.gz, .tar.bz2, .tar.xz) unpacked safely, for what an
-online source downloads (core.online).
+"""Archives (.zip, .tar, .tar.gz, .tar.bz2, .tar.xz) unpacked safely: what an online
+source downloads (core.online), and an archive given as a source
+(core.sources.unpacked).
 
 extract() never writes outside its folder and keeps only plain files and folders:
 - a name that is absolute or goes up (`..`) stops it (ArchiveError);
@@ -19,8 +20,12 @@ import tempfile
 import zipfile
 from pathlib import Path, PurePosixPath
 
+from .naming import slug
+
 MAX_FILES = 5000
 MAX_TOTAL = 500 << 20        # bytes, unpacked
+MAX_THEMES = 50              # theme folders listed from one archive
+THEME_DEPTH = 4              # how deep they are looked for in it
 TAR = (".tar", ".tar.gz", ".tgz", ".tar.bz2", ".tbz2", ".tar.xz", ".txz")
 KINDS = (".zip", *TAR)
 
@@ -138,3 +143,27 @@ def extract(archive, dest, max_files=MAX_FILES, max_total=MAX_TOTAL):
             shutil.rmtree(tmp, ignore_errors=True)
         raise
     return skipped
+
+
+def archive_stem(name):
+    """'Dnd Classic.tar.gz' -> 'dnd-classic': the archive's name without its
+    extensions, as a folder name."""
+    n = Path(str(name)).name
+    ext = suffix(n) or Path(n).suffix
+    return slug(n[:len(n) - len(ext)], "theme")
+
+
+def theme_dirs(root, marker):
+    """The theme folders under root (root itself included): those with a file
+    matching marker, not looked into (a theme's own subfolders are not themes), at
+    most THEME_DEPTH folders down, MAX_THEMES of them, by path."""
+    found, root = [], Path(root)
+    for d, dirs, _ in os.walk(root):
+        d = Path(d)
+        if any(d.glob(marker)):
+            found.append(d)
+            dirs.clear()
+            continue
+        dirs[:] = sorted(n for n in dirs if not n.startswith(".")) \
+            if len(d.relative_to(root).parts) < THEME_DEPTH else []
+    return sorted(found)[:MAX_THEMES]

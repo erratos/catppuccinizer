@@ -4,7 +4,7 @@
 
 Recolours a Plymouth boot splash theme: the one in use by default, any
 installed theme by name, or any theme folder (`script`, `two-step`,
-`fade-throbber`…), such as one [downloaded](#getting-themes) from the 80
+`fade-throbber`…) or archive of one, such as one [downloaded](#getting-themes) from the 80
 animations of [adi1090x/plymouth-themes](https://github.com/adi1090x/plymouth-themes).
 
 ```bash
@@ -24,14 +24,17 @@ Three places to take a theme from (the GUI has a button for each):
 - **System locations**: the themes installed in `/usr/share/plymouth/themes`,
   given by name (`spinner`); `--list` shows them, `*` before the one in use.
 - **Any folder** holding a `.plymouth` file, given by its path.
+- **An archive** (`.zip`, `.tar.gz`, `.tar.xz`…) of one theme, as it was
+  downloaded: unpacked once into `~/.cache/catppuccinizer/archives/`. An
+  archive of several themes lists their folders there: give one of them.
 - **Other sources** (`--list` prints them too):
   [adi1090x/plymouth-themes](https://github.com/adi1090x/plymouth-themes)
   (80 animations, previewed in its README, one archive per theme in its
   release) and the
   [Gnome-look Plymouth themes](https://www.gnome-look.org/browse?cat=108).
   The [GUI](gui.md) browses both itself: a click downloads one theme, unpacks
-  it and fills the field. On the command line, download, extract the archive,
-  then give the theme folder.
+  it and fills the field. On the command line, download, then give the
+  archive (or the theme folder).
 
 The examples below use the adi1090x themes: on its GitHub page, *Code →
 Download ZIP*, extract `plymouth-themes-master.zip` in `~/Downloads`, then:
@@ -271,7 +274,7 @@ the whole boot waits for it. `default` removes the drop-in.
 
 | Option | Default | Meaning |
 |---|---|---|
-| `THEME …` | the theme in use | installed theme name(s) or theme folder(s); when the theme in use is a catppuccinizer result, the one it replaced (else the installed theme its name says it was made from: `catppuccin-mocha-spinfinity-red` → `spinfinity`) |
+| `THEME …` | the theme in use | installed theme name(s), theme folder(s) or archive(s); when the theme in use is a catppuccinizer result, the one it replaced (else the installed theme its name says it was made from: `catppuccin-mocha-spinfinity-red` → `spinfinity`) |
 | `-f, --flavor` | `mocha` | `latte`, `frappe`, `macchiato`, `mocha` or `all` |
 | `-a, --accent` | `all` | accent(s) for colours mapped to `accent`, or `all`; `GROUP=ACCENT` / `bar=ACCENT` for one [part](colours.md#parts-an-accent-each) (the progress bar: `-status` variants, two-step bar) |
 | `-m, --map` | | `[GROUP.]NAME=TARGET …` overrides for this run |

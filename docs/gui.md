@@ -64,7 +64,7 @@ System tab* once Build has run (until the form changes).
      `/usr/share/backgrounds` and `~/.local/share/wallpapers` (a KDE wallpaper
      package: its largest image); other sources: Wallhaven (in the panel,
      safe for work images only), the KDE Store wallpapers (in the panel, its
-     images: wallpaper packages are left out), Unsplash;
+     images, and its wallpaper packages: their largest image), Unsplash;
    - Plymouth: left empty, the theme in use is recoloured. The installed themes;
      other sources: [adi1090x/plymouth-themes](plymouth.md#getting-themes) (80
      animations, in the panel without thumbnails: its previews are animated

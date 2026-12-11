@@ -32,7 +32,7 @@ from ...core.options import PREVIEW_ANIMATION, Option, previewing, step
 from ...core.parts import accent_sets, check_parts, note_unused
 from ...core.paths import state_file
 from ...core.settings import DEFAULT, decimal, given, integer, remember, setting, settings_state
-from ...core.sources import item, section, theme_folders
+from ...core.sources import item, section, theme_folders, theme_in
 from ...core.recolor import (SEPARATION, SHEET_GAP, SHEET_GAP_COLOUR, draw_legend, keys_plan,
                              preview_animation, recolor_image, run_jobs, separation_image)
 from ...core.naming import check_name
@@ -516,8 +516,10 @@ def installed_themes():
 
 
 def find_theme(arg):
-    """Folder of a theme given as a folder, or as the name of an installed theme
-    (/usr/share/plymouth/themes/<name>)."""
+    """Folder of a theme given as a folder, as an archive, or as the name of an
+    installed theme (/usr/share/plymouth/themes/<name>)."""
+    if (d := theme_in(arg, "*.plymouth", "Plymouth theme")):
+        return d
     p = Path(arg).expanduser()
     if p.is_dir():
         return p.resolve()

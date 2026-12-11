@@ -24,7 +24,7 @@ from .palette import FLAVOR_TITLES
 from .parts import check_parts, note_unused, single
 from .paths import state_file, user_home
 from .settings import given, integer, pattern, plain_text, remember, setting, settings_state
-from .sources import item, link, section, theme_folders, tidy
+from .sources import item, link, section, theme_folders, theme_in, tidy
 from .system import (UNSAFE_VALUE, VARIABLE, config_text, copy_folder, get_variable, place,
                      set_variable, unquote, which)
 from .target import Target
@@ -440,9 +440,12 @@ class TomlTarget(Target):
 
     # ------------------------------------------------------------- sources
     def resolve(self, arg):
-        """The theme folder of a folder, of its marker file, or of a name in search."""
+        """The theme folder of a folder, of its marker file, of an archive, or of a
+        name in search."""
         if arg is None:
             raise SystemExit(f"Give a {self.source_label.lower()} (see --list, or give a folder)")
+        if (d := theme_in(arg, self.marker, self.source_label.lower())):
+            return d
         p = Path(arg).expanduser()
         if p.is_file() and p.match(self.marker):
             p = p.parent

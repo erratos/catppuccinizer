@@ -20,7 +20,10 @@ catppuccinize wallpaper --restore                  # the wallpapers you had befo
 
 The source is an image, or `current` (the default): the wallpaper each screen
 shows now, which Plasma gives over D-Bus (`busctl`). A wallpaper that is a KDE
-wallpaper package (a folder with `contents/images/`) gives its largest image.
+wallpaper package (a folder with `contents/images/`) gives its largest image,
+and so does a package given as the source. An archive (`.zip`, `.tar.*`) of
+one image or package is unpacked once into the cache; with several, the
+command lists them: give one.
 A screen that shows something else than an image (a slideshow, the picture of
 the day, a plain colour) cannot be recoloured: the command says so, and an
 image must be given.

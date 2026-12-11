@@ -38,6 +38,10 @@ class Naming(unittest.TestCase):
         self.assertEqual(names("/w/Été.png", "/w/ete.png"), ["ete", "ete-2"])
         self.assertEqual(names("/w/a.png", "/w/a.jpg", "/w/a-jpg.png"),
                          ["a-png", "a-jpg", "a-jpg-png"])
+        # a KDE wallpaper package's image: named after the package, its folders above it
+        self.assertEqual(names("/w/Next/contents/images/3840x2160.png", "/w/b.png"), ["next", "b"])
+        self.assertEqual(names("/u/Next/contents/images/1.png", "/s/Next/contents/images/2.png"),
+                         ["u-next", "s-next"])
 
     def test_image_names_never_clash(self):
         """Two images of one name: two results, -a NAME=ACCENT for one of them; the

@@ -15,7 +15,8 @@ some installs and cloud images set it. `--configure` lists this among its
 tips.
 
 A GRUB theme is a folder with `theme.txt`, images (background, menu boxes,
-icons) and fonts. Any of them can be recoloured:
+icons) and fonts. Any of them can be recoloured, given as an installed name, a
+folder, or an archive of one (`.zip`, `.tar.*`, as downloaded):
 
 ```bash
 catppuccinize grub ~/Downloads/some-theme -a mauve --preview

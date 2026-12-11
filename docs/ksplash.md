@@ -3,7 +3,9 @@
 [← Back to the README](../README.md) · [Getting started](getting-started.md)
 
 The Plasma splash screen (KSplash, shown after login) is the `contents/splash/`
-folder of a look-and-feel package. Any of them can be recoloured:
+folder of a look-and-feel package. Any of them can be recoloured: an installed
+one by id, a package folder, or an archive of one (`.zip`, `.tar.*`, as
+downloaded):
 
 ```bash
 catppuccinize ksplash --list                           # installed splash screens (* = selected), the KDE Store

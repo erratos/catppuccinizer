@@ -363,17 +363,23 @@ class OcsStore(Tmp):
             self.assertEqual(list(d.iterdir()), [], d)                         # nothing left
 
     def test_fetch_image(self):
-        img = png_bytes()
+        img, small = png_bytes((16, 9)), png_bytes((8, 4))
+        pack = tar_bytes([("Pack/metadata.json", b"{}"), ("Pack/contents/images/1920x1080.png", small),
+                          ("Pack/contents/images/3840x2160.png", img)])
         fake, _ = answers({f"https://api.kde-look.org/ocs/v1/content/data/41?": json.dumps(
-            {"statuscode": 100, "data": [ocs_item(41, [("Pack.tar.xz", f"{FILE}/Pack.tar.xz", ""),
-                                                       ("Blue Sky.PNG", f"{FILE}/Blue Sky.PNG", "")])]}).encode(),
-            FILE: img})
+            {"statuscode": 100, "data": [ocs_item(41, [("Pack.tar.gz", f"{FILE}/Pack.tar.gz", ""),
+                                                       ("Blue Sky.PNG", f"{FILE}/Blue Sky.PNG", ""),
+                                                       ("Pack.rar", f"{FILE}/Pack.rar", "")])]}).encode(),
+            f"{FILE}/Pack": pack, FILE: img})
         with mock.patch.object(online, "_open", fake):
             (p,) = KDE_WALLPAPERS.fetch("41-2")
-            with self.assertRaisesRegex(NetworkError, "no file 1"):              # an archive: not an image
-                KDE_WALLPAPERS.fetch("41-1")
+            (q,) = KDE_WALLPAPERS.fetch("41-1")                              # a wallpaper package
+            with self.assertRaisesRegex(NetworkError, "no file 3"):              # not unpacked
+                KDE_WALLPAPERS.fetch("41-3")
         self.assertEqual(p, self.tmp / "cache/downloads/kde-store-299/41-2-x/blue-sky.png")
         self.assertEqual(p.read_bytes(), img)
+        self.assertEqual(q, self.tmp / "cache/downloads/kde-store-299/41-1-x/pack/Pack/contents/images/3840x2160.png")
+        self.assertEqual(q.read_bytes(), img)                                    # its largest image
 
 
 ADI = GithubRelease("adi1090x/plymouth-themes", "adi1090x", marker="*.plymouth")
@@ -512,7 +518,7 @@ class Archives(Tmp):
         self.assertTrue(archives.is_archive("x.TAR.GZ"))
         self.assertEqual([archives.suffix(n) for n in ("A.TAR.GZ", "b.tar", "c.zip", "d.rar", "e.gz")],
                          [".tar.gz", ".tar", ".zip", "", ""])
-        self.assertEqual([online.archive_stem(n) for n in ("Neon Grub.tar.gz", "x.v2.zip", "?.tgz")],
+        self.assertEqual([archives.archive_stem(n) for n in ("Neon Grub.tar.gz", "x.v2.zip", "?.tgz")],
                          ["neon-grub", "x-v2", "theme"])
         self.assertFalse(archives.is_archive("x.rar"))
 

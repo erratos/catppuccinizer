@@ -34,7 +34,8 @@ from .online import KDE_WALLPAPERS, WALLHAVEN
 from .options import PREVIEW_ANIMATION, Option, previewing, step
 from .parts import check_parts, single
 from .paths import state_file, user_home
-from .sources import IMAGES, WALLPAPER_LINKS, item, largest_image, section, tidy, wallpaper_sections
+from .sources import (IMAGES, PACKAGE, WALLPAPER_LINKS, image_files, is_archive_file, item, largest_image,
+                      section, tidy, unpacked, wallpaper_sections)
 from .system import System
 from .target import Target
 
@@ -61,9 +62,29 @@ def image_file(value):
     if not value:
         return None
     path = Path(unquote(urlparse(value).path) if value.startswith("file://") else value)
-    if (path / "contents/images").is_dir():
-        return largest_image(path / "contents/images")
+    if (path / PACKAGE).is_dir():
+        return largest_image(path / PACKAGE)
     return path if path.is_file() else None
+
+
+def given_image(path):
+    """The image a wallpaper given as path is: path, the largest image of a KDE
+    wallpaper package, or the one image of an archive (SystemExit when it has
+    several: the files to give instead)."""
+    if is_archive_file(path):
+        found = image_files(unpacked(path), SHOWN)
+        if len(found) == 1:
+            return found[0]
+        if not found:
+            raise SystemExit(f"{path.name}: no image in it ({', '.join(sorted(SHOWN))})")
+        raise SystemExit(f"{path.name} holds {len(found)} images: give one of these\n"
+                         + "\n".join(f"  {tidy(f)}" for f in found))
+    if path.is_dir():
+        img = largest_image(path / PACKAGE, SHOWN) if (path / PACKAGE).is_dir() else None
+        if not img:
+            raise SystemExit(f"{path} is a folder, not an image or a KDE wallpaper package")
+        return img
+    return path
 
 
 class WallpaperTarget(Target):
@@ -117,7 +138,8 @@ class WallpaperTarget(Target):
         root = " (sudo)" if self.system_wide else ""
         return [
             Option("image", label="Wallpaper", nargs="?", default=CURRENT, metavar="IMAGE",
-                   accept="image", help=f"image to recolour, or 'current' (default): {self.what}"),
+                   accept="image", help=f"image, KDE wallpaper package or archive (.zip, .tar.*) to "
+                                        f"recolour, or 'current' (default): {self.what}"),
             *recolor.method_options(),
             PREVIEW_ANIMATION.replace(
                 help="only render the animated wallpaper, for the first flavour and accent, as "
@@ -192,7 +214,7 @@ class WallpaperTarget(Target):
         -a NAME=ACCENT)."""
         if is_current(a):
             return source_names(list(self.current_files(self.shown(self.now()))))
-        f = Path(a.image).expanduser()
+        f = given_image(Path(a.image).expanduser())
         a.image = str(f)
         if not f.is_file():
             raise SystemExit(f"Not found: {f}")

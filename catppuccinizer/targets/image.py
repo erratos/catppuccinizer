@@ -35,7 +35,7 @@ from ..core.options import PREVIEW_ANIMATION, Option
 from ..core.parts import check_parts
 from ..core.picture import sets_of
 from ..core.palette import FLAVOR_TITLES
-from ..core.sources import WALLPAPER_LINKS, wallpaper_sections
+from ..core.sources import WALLPAPER_LINKS, image_files, is_archive_file, unpacked, wallpaper_sections
 from ..core.target import Target
 
 VECTOR = {".svg", ".svgz"}
@@ -43,11 +43,14 @@ EXTS = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".qoi"} | VECTOR
 
 
 def collect(paths):
-    """The image files of paths (files, folders searched), each file once."""
+    """The image files of paths (files; folders and archives searched, a KDE
+    wallpaper package giving its largest image), each file once."""
     files, seen = [], set()
     for p in map(Path, paths):
-        if p.is_dir():
-            found = sorted(f for f in p.rglob("*") if f.suffix.lower() in EXTS)
+        if is_archive_file(p):
+            found = image_files(unpacked(p), EXTS)
+        elif p.is_dir():
+            found = image_files(p, EXTS)
         elif p.is_file():
             found = [p]
         else:
@@ -68,7 +71,7 @@ class ImageTarget(Target):
 
     def options(self):
         return [Option("images", label="Images", nargs="+", metavar="IMAGE", accept="images",
-                       help="image file(s) or folder(s)"),
+                       help="image file(s), folder(s) or archive(s) (.zip, .tar.*)"),
                 *recolor.method_options(),
                 PREVIEW_ANIMATION.replace(
                     help="only render the animated GIF / WebP images, for the first flavour and "

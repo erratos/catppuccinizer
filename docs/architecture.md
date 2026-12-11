@@ -30,7 +30,7 @@ catppuccinizer/
     naming.py         output names (catppuccin-<flavor>-<source>[-<accent>][-<suffix>])
     target.py         Target base class + discovery (Python, TOML, entry points, the user's TOML)
     declarative.py    targets described in TOML (a theme folder, install, KEY="value" settings)
-    sources.py        where sources come from: system locations (sections, items), links
+    sources.py        where sources come from: system locations (sections, items), links, archives
     online.py         online sources the GUI browses (Wallhaven, OCS stores, GitHub releases), downloads
     archives.py       archives unpacked safely (no '..', no links, limits)
     settings.py       system settings (--configure): declared, checked, values replaced kept
@@ -224,7 +224,8 @@ store of the pling network through its OCS API (the one of KDE's *Get New…*):
 the number of its `browse?cat=` page (Gnome-look: GRUB 109, Plymouth 108; KDE
 Store: splash screens 488, wallpapers 299). It lists the files of each item
 that the target takes (archives for a folder, `.rar` and the like left out;
-images for an image), asks for the file's link again when it is chosen (a
+images for an image, and with `packages=True` the archives of KDE wallpaper
+packages, which give their largest image), asks for the file's link again when it is chosen (a
 token that expires), checks it against the MD5 the store gives, and unpacks an
 archive; the theme folders are those holding `marker`, as for `--list`. A TOML
 target declares one with [`[[source.online]]`](#format).
@@ -248,8 +249,20 @@ size limit, written in full then renamed. What comes as an archive goes
 through `OnlineSource.unpacked(url, hosts, dest, filename, md5)`: downloaded,
 checked, unpacked by `core.archives.extract()` (no absolute name or `..`, links
 and devices left out, files and size limited), the theme folders found
-(`core.online.theme_dirs()`), the archive removed. `--list` prints an online
+(`core.archives.theme_dirs()`), the archive removed. `--list` prints an online
 source's page with the links.
+
+An archive the user gives as a source (a downloaded `.zip` or `.tar.*`) goes
+through `core.sources`: `unpacked(path)` unpacks it once, by the same
+`extract()`, into `<cache>/archives/<digest>/<name>/` (reused while the
+archive is the same, removed after 30 days unused), and `theme_in(arg, marker,
+what)` gives its one theme folder, `None` when `arg` is not an archive, or
+stops with the folders to give instead when it holds several. A target that
+takes a theme folder calls it first in its lookup (`declarative`, Plymouth,
+KSplash: a TOML target gets it for free). `image_files(base, exts)` is the
+images of a folder, a KDE wallpaper package (`contents/images/`) giving only
+its largest; `core.naming.source_names()` names such an image after its
+package.
 
 ### System settings
 

@@ -38,10 +38,10 @@ from pathlib import Path
 from PIL import Image
 
 from .. import __version__
-from .archives import extract, is_archive, suffix
+from .archives import archive_stem, extract, is_archive, suffix, theme_dirs
 from .naming import slug
 from .paths import cache_dir, prune
-from .sources import link, tidy
+from .sources import PACKAGE, largest_image, link, tidy
 
 TIMEOUT = 20                 # seconds, per request
 MAX_JSON = 4 << 20           # bytes of an API answer
@@ -49,8 +49,6 @@ MAX_THUMB = 4 << 20          # bytes of a thumbnail
 MAX_DOWNLOAD = 200 << 20     # bytes of a downloaded file
 IMAGE_FORMATS = {"JPEG", "PNG", "WEBP", "GIF"}
 IMAGE_EXTS = (".jpg", ".jpeg", ".png", ".webp")
-MAX_THEMES = 50              # theme folders listed from one archive
-THEME_DEPTH = 4              # how deep they are looked for in it
 
 
 class NetworkError(Exception):
@@ -227,30 +225,6 @@ def check_digest(path, digest, algo="md5"):
     return path
 
 
-def archive_stem(name):
-    """'Dnd Classic.tar.gz' -> 'dnd-classic': the archive's name without its
-    extensions, as a folder name."""
-    n = Path(str(name)).name
-    ext = suffix(n) or Path(n).suffix
-    return slug(n[:len(n) - len(ext)], "theme")
-
-
-def theme_dirs(root, marker):
-    """The theme folders under root (root itself included): those with a file
-    matching marker, not looked into (a theme's own subfolders are not themes), at
-    most THEME_DEPTH folders down, MAX_THEMES of them, by path."""
-    found, root = [], Path(root)
-    for d, dirs, _ in os.walk(root):
-        d = Path(d)
-        if any(d.glob(marker)):
-            found.append(d)
-            dirs.clear()
-            continue
-        dirs[:] = sorted(n for n in dirs if not n.startswith(".")) \
-            if len(d.relative_to(root).parts) < THEME_DEPTH else []
-    return sorted(found)[:MAX_THEMES]
-
-
 def check_image(path):
     """path when it is an image Pillow reads, else NetworkError (the file removed)."""
     try:
@@ -306,8 +280,8 @@ class OnlineSource:
     def fetch(self, item_id):
         raise NotImplementedError
 
-    def unpacked(self, url, hosts, dest, filename, digest=None, algo="md5"):
-        """The theme folders (marker) of the archive at url, unpacked once into
+    def unpacked(self, url, hosts, dest, filename, digest=None, algo="md5", marker=None):
+        """The theme folders (marker, else self.marker) of the archive at url, unpacked once into
         dest/<archive_stem(filename)>/: downloaded next to it, checked against
         digest when given (check_digest), unpacked (core.archives.extract), then the
         archive removed. An archive without a theme folder is removed too, with a
@@ -321,10 +295,11 @@ class OnlineSource:
                 extract(arc, root)
             finally:
                 arc.unlink(missing_ok=True)
-        found = theme_dirs(root, self.marker)
+        marker = marker or self.marker
+        found = theme_dirs(root, marker)
         if not found:
             shutil.rmtree(root, ignore_errors=True)
-            raise NetworkError(f"{filename}: no {self.marker} in it, not a theme for this")
+            raise NetworkError(f"{filename}: no {marker} in it, not a theme for this")
         self.used(root)
         return found
 
@@ -415,11 +390,14 @@ class Ocs(OnlineSource):
     """A category of a store of the pling network (STORES) through its OCS API:
     https://<api>/ocs/v1/content/data?categories=N. Each item may have several
     files (variants): only those this target takes are offered (archives for a
-    folder, .rar and others left out; images for an image), free ones only. The
-    link of a file is a token that expires: fetch() asks for it again."""
+    folder, .rar and others left out; images for an image, and with packages
+    the archives of KDE wallpaper packages too, which give the largest image of
+    each), free ones only. The link of a file is a token that expires: fetch()
+    asks for it again."""
     ID = re.compile(r"(\d{1,10})-(\d{1,3})")
 
-    def __init__(self, store, category, title=None, note="", accept="dir", marker=None):
+    def __init__(self, store, category, title=None, note="", accept="dir", marker=None,
+                 packages=False):
         if store not in STORES:
             raise ValueError(f"unknown store {store!r} (known: {', '.join(STORES)})")
         if not isinstance(category, int) or isinstance(category, bool) or not 0 < category < 1 << 31:
@@ -428,6 +406,7 @@ class Ocs(OnlineSource):
             raise ValueError("an OCS source gives a theme folder (with its marker) or an image")
         store_title, self.site, self.api = STORES[store]
         self.store, self.category, self.accept, self.marker = store, category, accept, marker
+        self.packages = packages and accept == "image"
         self.name = f"{store}-{category}"
         self.title = title or f"{store_title}: category {category}"
         self.home = f"{self.site}/browse?cat={category}"
@@ -438,7 +417,9 @@ class Ocs(OnlineSource):
 
     def usable(self, name):
         name = str(name).lower()
-        return is_archive(name) if self.accept == "dir" else name.endswith(IMAGE_EXTS)
+        if self.accept == "dir":
+            return is_archive(name)
+        return name.endswith(IMAGE_EXTS) or (self.packages and is_archive(name))
 
     def files(self, x):
         """{n: (name, size in bytes, link, md5)} of the files of an item this source
@@ -508,15 +489,21 @@ class Ocs(OnlineSource):
         dest = self.folder() / f"{cid}-{n}-{md5[:8] if re.fullmatch(r'[0-9a-f]{32}', md5) else 'x'}"
         if self.accept == "dir":
             return self.unpacked(url, self.hosts, dest, name, md5)
+        if is_archive(name):                    # KDE wallpaper packages
+            found = [largest_image(d / PACKAGE) for d in
+                     self.unpacked(url, self.hosts, dest, name, md5, marker=PACKAGE)]
+            if not any(found):
+                raise NetworkError(f"{name}: no image in its wallpaper packages")
+            return [f for f in found if f]
         kept = dest / f"{slug(Path(name).stem, 'image')}{Path(name).suffix.lower()}"
         if kept.is_file() and not kept.is_symlink():
             return [self.used(kept)]
         return [check_image(check_digest(download(url, self.hosts, kept), md5))]
 
 
-KDE_WALLPAPERS = Ocs("kde-store", 299, "KDE Store: wallpapers", accept="image",
+KDE_WALLPAPERS = Ocs("kde-store", 299, "KDE Store: wallpapers", accept="image", packages=True,
                      note="wallpapers shared by the KDE community, each with its own licence "
-                          "(its images only: wallpaper packages are left out)")
+                          "(a wallpaper package gives its largest image)")
 
 
 # ------------------------------------------------------------ GitHub release

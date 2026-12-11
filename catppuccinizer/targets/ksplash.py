@@ -31,7 +31,7 @@ from ..core.paths import state_file
 from ..core.settings import given, remember, setting, settings_state
 from ..core.naming import check_name
 from ..core.online import Ocs
-from ..core.sources import item, section, theme_folders, tidy
+from ..core.sources import item, section, theme_folders, theme_in, tidy
 from ..core.system import copy_folder, source_file, which
 from ..core.target import Target
 
@@ -154,6 +154,10 @@ def splash_packages():
 
 
 def resolve(arg):
+    """The package folder of a folder, of its contents/splash, of an archive, or of
+    an installed package's id."""
+    if (d := theme_in(arg, MARKER, "splash screen")):
+        return d
     p = Path(arg).expanduser()
     if (p / "contents/splash/Splash.qml").exists():
         return p.resolve()

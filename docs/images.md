@@ -161,7 +161,7 @@ rasterised, so the result scales like the original. `-m` works as for images
 
 | Option | Default | Meaning |
 |---|---|---|
-| `IMAGE …` | | files or folders (searched recursively) |
+| `IMAGE …` | | files, folders (searched recursively) or archives (`.zip`, `.tar.*`, unpacked once into the cache); a KDE wallpaper package (`contents/images/`) gives its largest image, named after the package |
 | `-f, --flavor` | `mocha` | `latte`, `frappe`, `macchiato`, `mocha` or `all` |
 | `--method` | `auto` | `keys`, `lut`, `lut-accent`, `lutgen` or `auto` (`keys` or `lut`) |
 | `--separation` | `0.5` | keys: 0 = merge close colours, 1 = keep faint (and darker) ones apart |

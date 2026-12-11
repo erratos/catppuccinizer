@@ -28,19 +28,32 @@ def output_name(flavor, source, accent=None, suffix=""):
     return "-".join(x for x in ("catppuccin", flavor, slug(source), accent, suffix) if x)
 
 
+def package_of(f):
+    """The KDE wallpaper package an image is in (<package>/contents/images/<file>),
+    or None."""
+    f = Path(f)
+    return f.parents[2] if len(f.parts) > 3 and f.parent.name == "images" \
+        and f.parent.parent.name == "contents" else None
+
+
 def source_names(files):
     """The <source> of each of several files (paths, without the same file twice),
     each one different: its name without the extension, unless another file has
     the same; then with its extension (a.png, a.jpg -> a-png, a-jpg), else with
     as many of its folders as it takes (x/a.png, y/a.png -> x-a, y-a); a number
-    when even that cannot tell them apart. -> {path: name}, in files' order."""
+    when even that cannot tell them apart. The image of a KDE wallpaper package
+    (<package>/contents/images/3840x2160.png) is named after the package.
+    -> {path: name}, in files' order."""
     files = list(files)
+    home = {f: package_of(f) or f for f in files}      # what is named: file or package
     depth, ext = dict.fromkeys(files, 0), dict.fromkeys(files, False)
-    deepest = max((len(f.parent.parts) for f in files), default=0)
+    deepest = max((len(h.parent.parts) for h in home.values()), default=0)
 
     def name(f):
-        folders = f.parent.parts[len(f.parent.parts) - depth[f]:] if depth[f] else ()
-        return slug("-".join([*folders, f.stem, *([f.suffix.lstrip(".")] if ext[f] else [])]))
+        h = home[f]
+        folders = h.parent.parts[len(h.parent.parts) - depth[f]:] if depth[f] else ()
+        stem = h.name if h is not f else f.stem
+        return slug("-".join([*folders, stem, *([f.suffix.lstrip(".")] if ext[f] else [])]))
 
     for _ in range(deepest + 2):
         groups = {}
@@ -52,8 +65,8 @@ def source_names(files):
         for g in clashes:
             if not all(ext[f] for f in g) and len({f.suffix.lower() for f in g}) > 1:
                 ext.update(dict.fromkeys(g, True))
-            elif len({f.parent for f in g}) > 1:      # folders tell them apart
-                depth.update({f: min(depth[f] + 1, len(f.parent.parts)) for f in g})
+            elif len({home[f].parent for f in g}) > 1:      # folders tell them apart
+                depth.update({f: min(depth[f] + 1, len(home[f].parent.parts)) for f in g})
     # what slug() makes the same (A/a.png, a/a.png): numbered, past the names in use
     base = {f: name(f) for f in files}
     used, names = set(base.values()), {}
