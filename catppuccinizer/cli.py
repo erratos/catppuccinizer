@@ -66,6 +66,9 @@ def parse(argv=None, parser=None):
     a.flavor = expand(a.flavor, FLAVORS, "flavor")
     plain, a.part_accents = split_accents(a.accent)       # PART=ACCENT: core.parts
     a.accent = expand(plain or list(t.default_accent), ACCENTS, "accent")
+    # the default accent first when it is among them: what shows only one (the previews,
+    # the GUI's live preview) shows mauve for -a all, not rosewater
+    a.accent.sort(key=lambda x: x not in t.default_accent)
     a.out = a.out or Path.cwd() / t.default_out
     a.preview_of = None
     if options.previewing(a):         # one image to get an idea: the first flavour and accent

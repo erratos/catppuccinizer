@@ -9,7 +9,7 @@ What the options shared by every target mean, and how colours are chosen.
 | Option | Meaning |
 |---|---|
 | `-f, --flavor` | `latte`, `frappe`, `macchiato`, `mocha` (default) or `all`; several can be given |
-| `-a, --accent` | accent colour(s) used for colours mapped to `accent`, or `all` (the 14 accents, the default: one result per accent for what uses one; `--install` / `--apply` / `--test` need a single one); `PART=ACCENT` for one [part](#parts-an-accent-each) |
+| `-a, --accent` | accent colour(s) used for colours mapped to `accent` (default: `mauve`), or `all` (the 14 accents: one result per accent for what uses one; `--install` / `--apply` / `--test` need a single one); `PART=ACCENT` for one [part](#parts-an-accent-each) |
 | `-m, --map` | `NAME=TARGET …`: change where a source colour goes; repeated `-m` add up |
 | `--preview` | only render one before/after image per source, for the first flavour and accent, in `<out>/previews/`, nothing else ([previews](#previews)) |
 | `-o, --out` | output folder (`themes/`, `images/` or `luts/` by default) |

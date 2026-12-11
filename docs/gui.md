@@ -62,8 +62,13 @@ without your choices. `--port N` picks the port (`0`: any free one),
      sudo. Other sources: as for images;
    - GRUB: the installed themes; other sources: the Gnome-look GRUB themes (in
      the panel) and Gorgeous GRUB.
-3. **Colours**: click a flavour (Ctrl/Shift+click for several, one result
-   each) and an accent. The page itself takes the colours you choose. Both are
+3. **Colours**: click a flavour and an accent (by default Mocha and mauve,
+   marked with a dashed border: one result). *All four* and *All 14* pick
+   them all; *several* (or Ctrl/Shift+click) lets a click add or remove one.
+   Each flavour and accent gives its own result: the line under the accents
+   says how many Build will write (*14 accents × 2 flavours = 28 results*) and
+   which one the previews show (mauve when it is among them). *Default* brings
+   the default back. The page itself takes the colours you choose. Both are
    kept when you switch targets. When the chosen method cannot use the accent
    (`lut`, `lutgen`), the accents are dimmed and the hint says why (`lut-accent`
    gives it to each image's main colour); with

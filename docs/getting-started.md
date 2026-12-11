@@ -31,7 +31,8 @@ dark: `latte`, `frappe`, `macchiato`, `mocha`. Pick one with `-f` (default:
 `mocha`).
 
 Each flavour has 14 **accent** colours (`mauve`, `blue`, `peach`, `green`…).
-Pick the one you like with `-a`.
+Pick the one you like with `-a` (default: `mauve`); `-a all` makes one result
+per accent, to compare them.
 
 ![flavours](../catppuccinizer/assets/options-flavors.jpg)
 

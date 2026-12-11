@@ -129,6 +129,10 @@ input[type=range] { accent-color: var(--accent); width: 100%; }
 .accent.def { border-style: dashed; border-color: var(--overlay0); }
 .accent.on .sw { box-shadow: 0 0 0 2px var(--base), 0 0 0 4px currentColor; }
 .accents.unused { opacity: .45; }
+.accent.all, .flavor.all { font-weight: 600; }
+.flavor.all { background: var(--base); color: var(--text); }
+.several { font-size: 12px; color: var(--subtext0); display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+.hint.cost b { color: var(--text); }
 .hint.ignored { color: var(--yellow); }
 .label { font-size: 12px; color: var(--subtext0); font-weight: 600; margin: 14px 0 6px; display: flex; justify-content: space-between; gap: 8px; }
 .label:first-child { margin-top: 0; }
@@ -426,7 +430,7 @@ const $ = (id) => document.getElementById(id);
 const S = { schema: null, target: null, values: {}, sudo: {}, dry: {}, hover: null, job: null, since: 0, cmd: null, lastOut: null,
             colourCache: new Map(), colourSeq: 0, colourLoading: null, names: null, namesSeq: 0, helpOpen: new Set(),
             btnErr: {}, stepArgs: {}, parts: {}, live: null, liveBusy: false, livePending: false, liveImage: {},
-            settings: {} };
+            settings: {}, several: {} };
 
 // ------------------------------------------------------------------ helpers
 function h(tag, attrs = {}, ...kids) {
@@ -497,10 +501,11 @@ function helpText(o) {
 // ------------------------------------------------------------------- theme
 function pal(f) { return S.schema.palettes[f] || S.schema.palettes.mocha; }
 function uiFlavor() { const f = vals().flavor; return (f && f.length ? f[0] : "mocha"); }
+// the accent the page takes, and the one the previews show (cli.parse puts the default
+// first when it is among those chosen, so -a all shows mauve)
 function uiAccent() {
-  const a = vals().accent, t = cur();
-  if (a && a.length) return a[0];
-  return (t.default_accent.find((x) => x !== "all")) || "mauve";
+  const a = vals().accent, d = cur().default_accent[0] || "mauve";
+  return !a || !a.length || a[0] === "all" || a.includes(d) ? d : a[0];
 }
 function applyTheme() {
   const f = uiFlavor(), p = pal(f), r = document.documentElement.style;
@@ -690,51 +695,77 @@ function sourceField(o) {
 }
 
 // ----------------------------------------------------------------- colours
+// Flavours and accents: a click picks one alone; with “several” on (or Ctrl/Shift+click) it
+// adds or removes one. A click on the only one chosen does nothing: “Default” brings the
+// default back. “All” is a tile of its own, chosen for -f all / -a all.
+function pickOne(dest, x, chosen, every, dflt, e) {
+  const s = new Set(chosen);
+  if (S.several[dest] || e.shiftKey || e.ctrlKey || e.metaKey) { if (!s.has(x)) s.add(x); else if (s.size > 1) s.delete(x); }
+  else if (s.size === 1 && s.has(x)) return;
+  else { s.clear(); s.add(x); }
+  const l = every.filter((y) => s.has(y));
+  setVal(dest, l.length === every.length ? ["all"] : l.join() === dflt.join() ? undefined : l, true);
+}
+function severalSwitch(dest) {
+  return h("label", { class: "several", title: "On: a click adds or removes one (Ctrl/Shift+click does it too). Each one gives its own result." },
+    h("input", { type: "checkbox", checked: !!S.several[dest], onchange: (e) => { S.several[dest] = e.target.checked; } }), " several");
+}
+// the number of results Build writes, and the one the previews show, when there are several
+function costLine(t, fl, ac) {
+  const n = fl.length * (ac.length || 1);
+  if (n < 2) return null;
+  const f = fl.length > 1 ? `${fl.length} flavours` : "", a = ac.length > 1 ? `${ac.length} accents` : "";
+  const shown = [S.schema.flavor_titles[fl[0]], ac.length > 1 ? uiAccent() : ""].filter(Boolean).join(", ");
+  return h("p", { class: "hint cost" }, h("b", {}, [a, f].filter(Boolean).join(" × ") + ` = ${n} results`),
+    ` · the previews show one: ${shown}`);
+}
 function coloursCard(t, hasSource) {
   const out = [];
-  const flv = vals().flavor || ["mocha"];
-  const fset = new Set(flv[0] === "all" ? S.schema.flavors : flv);
+  const flvDefault = opt("flavor").default;
+  const flv = vals().flavor || flvDefault;
+  const fall = flv[0] === "all";
+  const fl = fall ? S.schema.flavors : S.schema.flavors.filter((f) => flv.includes(f));
   const [fq, fhelp] = helpParts(opt("flavor"));
-  out.push(h("div", { class: "label" }, h("span", {}, "Flavour", fq), h("span", {}, "several = one result each")), fhelp);
+  out.push(h("div", { class: "label" }, h("span", {}, "Flavour", fq), severalSwitch("flavor")), fhelp);
   out.push(h("div", { class: "flavors" }, S.schema.flavors.map((f) => {
     const p = pal(f);
-    return h("button", { class: "flavor" + (fset.has(f) ? " on" : ""), style: { background: p.base, color: p.text },
-      onclick: (e) => {
-        const s = new Set(fset);
-        if (e.shiftKey || e.ctrlKey || e.metaKey) { s.has(f) ? s.delete(f) : s.add(f); } else if (s.size === 1 && s.has(f)) return; else { s.clear(); s.add(f); }
-        if (!s.size) s.add(f);
-        const l = S.schema.flavors.filter((x) => s.has(x));
-        setVal("flavor", l.length === 1 && l[0] === "mocha" ? undefined : l, true);
-      } },
+    return h("button", { class: "flavor" + (!fall && fl.includes(f) ? " on" : ""), style: { background: p.base, color: p.text },
+      title: flvDefault.includes(f) ? "default" : null,
+      onclick: (e) => pickOne("flavor", f, fall ? [] : fl, S.schema.flavors, flvDefault, e) },
       h("span", { class: "name" }, S.schema.flavor_titles[f]),
       h("span", { class: "strip" }, ["rosewater","pink","mauve","red","peach","yellow","green","teal","blue","lavender"].map((c) => h("i", { style: { background: p[c] } }))));
-  })));
+  }), h("button", { class: "flavor all" + (fall ? " on" : ""), title: "-f all: one result for each flavour",
+      onclick: () => { if (!fall) setVal("flavor", ["all"], true); } },
+    h("span", { class: "name" }, "All four"),
+    h("span", { class: "strip" }, S.schema.flavors.map((f) => h("i", { style: { background: pal(f).base } }))))));
   out.push(h("div", { class: "row", style: { marginTop: "6px" } },
-    h("button", { class: "btn small ghost", onclick: () => setVal("flavor", fset.size === 4 ? undefined : [...S.schema.flavors], true) }, fset.size === 4 ? "Only Mocha" : "All four"),
-    h("span", { class: "hint", style: { margin: 0 } }, "Ctrl/Shift+click to pick several.")));
+    vals().flavor ? h("button", { class: "btn small ghost", onclick: () => setVal("flavor", undefined, true) },
+      `Default (${flvDefault.map((f) => S.schema.flavor_titles[f]).join(", ")})`) : null));
 
+  let ac = [];
   if (t.default_accent.length) {
     const acc = vals().accent || [];
     const all = acc[0] === "all";
-    const aset = new Set(all ? S.schema.accents : acc);
+    const dflt = t.default_accent;
+    ac = all ? S.schema.accents : S.schema.accents.filter((a) => (acc.length ? acc : dflt).includes(a));
     const p = pal(uiFlavor());
-    const dflt = t.default_accent.join(", ");
     const [aq, ahelp] = helpParts(opt("accent"));
-    out.push(h("div", { class: "label" }, h("span", {}, "Accent", aq), h("span", {}, acc.length ? `${all ? 14 : aset.size} selected` : `default: ${dflt}`)), ahelp);
+    out.push(h("div", { class: "label" }, h("span", {}, "Accent", aq), severalSwitch("accent")), ahelp);
     out.push(h("div", { class: "accents", id: "accents" }, S.schema.accents.map((a) => h("button", {
-      class: "accent" + (aset.has(a) ? " on" : "") + (!acc.length && t.default_accent.includes(a) ? " def" : ""), style: { color: p[a] },
-      title: !acc.length && t.default_accent.includes(a) ? "default" : null,
-      onclick: (e) => {
-        const s = new Set(aset);
-        if (e.shiftKey || e.ctrlKey || e.metaKey) { s.has(a) ? s.delete(a) : s.add(a); } else if (s.size === 1 && s.has(a)) s.clear(); else { s.clear(); s.add(a); }
-        const l = S.schema.accents.filter((x) => s.has(x));
-        setVal("accent", l.length === 14 ? ["all"] : l, true);
-      } }, h("span", { class: "sw", style: { background: p[a] } }), h("span", { style: { color: "var(--text)" } }, a)))));
+      class: "accent" + (!all && ac.includes(a) ? " on" : "") + (dflt.includes(a) ? " def" : ""), style: { color: p[a] },
+      title: dflt.includes(a) ? "default" : null,
+      onclick: (e) => pickOne("accent", a, all ? [] : ac, S.schema.accents, dflt, e),
+    }, h("span", { class: "sw", style: { background: p[a] } }), h("span", { style: { color: "var(--text)" } }, a))),
+    h("button", { class: "accent all" + (all ? " on" : ""), title: "-a all: one result for each accent",
+      onclick: () => { if (!all) setVal("accent", ["all"], true); } },
+      h("span", { class: "sw", style: { background: `conic-gradient(${S.schema.accents.map((a) => p[a]).join(", ")})` } }),
+      h("span", { style: { color: "var(--text)" } }, "All 14"))));
     out.push(h("div", { class: "row", style: { marginTop: "6px" } },
-      h("button", { class: "btn small ghost", onclick: () => setVal("accent", all ? undefined : ["all"], true) }, all ? "Default" : "All 14"),
+      acc.length ? h("button", { class: "btn small ghost", onclick: () => setVal("accent", undefined, true) }, `Default (${dflt.join(", ")})`) : null,
       h("span", { class: "hint", id: "accenthint", style: { margin: 0 } })));
     updateAccentHint();
   }
+  out.push(costLine(t, fl, ac));
 
   if (hasSource && t.has_colours) out.push(h("div", { id: "colourlist", class: "colourlist" }));
   if (hasSource && opt("map") && shown(opt("map"))) out.push(mapEditor());
@@ -1056,7 +1087,7 @@ function updateAccentHint() {
   if (!el) return;
   const m = opt("method") && (vals().method ?? opt("method").default);
   const lut = S.schema.no_accent_methods.includes(m);
-  let text = "Used by the colours mapped to “accent”. Click again to go back to the default.";
+  let text = "Used by the colours mapped to “accent”.";
   if (lut && t.accent_also) text = `Ignored by the ${m} method for images; still used by ${t.accent_also}.`;
   else if (lut) text = `Ignored: the ${m} method does not use the accent (one result per flavour). lut-accent gives it to the image's main colour.`;
   else if (m === "auto" && t.accent_also) text = `Used by ${t.accent_also}, and by image colours mapped to “accent” (not by images that auto sends to the LUT).`;

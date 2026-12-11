@@ -35,7 +35,8 @@ catppuccinize image ~/Pictures/wall.jpg -f macchiato     # -> ./images/
 sudo catppuccinize plymouth -a mauve --test              # your boot splash, shown without rebooting
 ```
 
-`-f` picks the flavour, `-a` the accent colour, `--preview` writes a
+`-f` picks the flavour (default: mocha), `-a` the accent colour (default:
+mauve; `-a all` for one result per accent), `--preview` writes a
 before/after image instead of the result (`--preview-animation`: the animation
 of a boot splash, as an animated WebP). Nothing is installed on your system
 unless you pass `--install` or `--apply` (`--dry-run` lists what they would

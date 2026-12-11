@@ -134,12 +134,12 @@ class Gui(unittest.TestCase):
         self.assertIn("required", r["error"])
         r = self.call("/api/command", {"target": "lut", "values": {"method": "keys"}})
         self.assertIn("invalid choice: 'keys'", r["error"])
-        r = self.call("/api/command", {"target": "limine", "values": {"apply": True}, "sudo": True})
-        self.assertIn("single flavour and a single accent", r["error"])   # all 14 by default
-        r = self.call("/api/command", {"target": "limine", "values": {"apply": True, "accent": ["mauve"]},
+        r = self.call("/api/command", {"target": "limine", "values": {"apply": True, "accent": ["all"]},
                                        "sudo": True})
-        self.assertIsNone(r["error"])
-        self.assertEqual(r["command"], "sudo catppuccinize limine -a mauve --apply")
+        self.assertIn("single flavour and a single accent", r["error"])
+        r = self.call("/api/command", {"target": "limine", "values": {"apply": True}, "sudo": True})
+        self.assertIsNone(r["error"])                                       # mauve by default
+        self.assertEqual(r["command"], "sudo catppuccinize limine --apply")
 
     def test_colours_before_a_run(self):
         with tempfile.TemporaryDirectory() as d:

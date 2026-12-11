@@ -72,9 +72,9 @@ class Previews(unittest.TestCase):
         cli("ksplash", self.tmp / "splash", "-o", out, "-f", "latte", "frappe", "--preview")
         cli("ksplash", self.tmp / "splash", "-o", out, "--preview-animation")
         self.assertEqual(sorted(p.name for p in (out / "previews").iterdir()),
-                         ["catppuccin-latte-test-splash-rosewater.png",
-                          "catppuccin-mocha-test-splash-rosewater.webp"])
-        with Image.open(out / "previews/catppuccin-mocha-test-splash-rosewater.webp") as im:
+                         ["catppuccin-latte-test-splash-mauve.png",
+                          "catppuccin-mocha-test-splash-mauve.webp"])
+        with Image.open(out / "previews/catppuccin-mocha-test-splash-mauve.webp") as im:
             self.assertEqual(im.n_frames, 4)
         (self.tmp / "still/contents/splash").mkdir(parents=True)          # QML only
         (self.tmp / "still/contents/splash/Splash.qml").write_text("Rectangle {}\n")

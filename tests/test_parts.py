@@ -57,7 +57,7 @@ class Core(unittest.TestCase):
         a = parse(["limine", "-a", "mauve", "wallpaper=peach"])
         self.assertEqual((a.accent, a.part_accents), (["mauve"], {"wallpaper": "peach"}))
         a = parse(["limine", "-a", "wallpaper=peach"])
-        self.assertEqual(len(a.accent), 14)             # the other parts: the default (all)
+        self.assertEqual(a.accent, ["mauve"])           # the other parts: the default
         self.assertIn("no part named 'logo'", cli("limine", "-a", "logo=peach", "--names"))
 
 

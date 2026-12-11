@@ -25,6 +25,17 @@ class Naming(unittest.TestCase):
         for target in ("image x.png", "plymouth glow", "limine", "ksplash", "lut"):
             self.assertEqual(parse([*target.split(), "-s", "v2"]).suffix, "v2")
 
+    def test_default_accent(self):
+        """mauve when -a is not given: one result per flavour; 'all': the 14."""
+        for target in ("image x.png", "plymouth glow", "limine", "ksplash", "grub x"):
+            self.assertEqual(parse(target.split()).accent, ["mauve"], target)
+        a = parse(["image", "x.png", "-a", "all"])
+        self.assertEqual((len(a.accent), a.accent[:2]), (14, ["mauve", "rosewater"]))
+        self.assertEqual(parse(["image", "x.png", "-a", "all", "--preview"]).preview_of,
+                         ("mocha", "mauve"))                 # not rosewater
+        self.assertEqual(parse(["image", "x.png", "-a", "red", "peach"]).accent, ["red", "peach"])
+        self.assertEqual(parse(["lut"]).accent, [])
+
     def test_suffix_characters(self):
         with self.assertRaises(SystemExit):
             parse(["lut", "-s", "Not OK"])

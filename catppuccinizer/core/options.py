@@ -309,8 +309,8 @@ COMMON = [
                    "softer, in that order. Each flavour gives its own result, named after it "
                    "(catppuccin-mocha-…); 'all' picks the four."),
     Option("-a", "--accent", label="Accent", nargs="+", metavar="ACCENT", kind="accent", scope="common",
-           help="accent(s) for colours mapped to 'accent', or 'all'; PART=ACCENT for one "
-                "part of the result (its parts: --colours)",
+           help="accent(s) for colours mapped to 'accent', or 'all' (default: mauve); "
+                "PART=ACCENT for one part of the result (its parts: --colours)",
            explain="Catppuccin has 14 accents (mauve, peach, blue…). A colour mapped to "
                    "'accent' takes the one you pick: the main colour of a monochrome design, "
                    "a menu highlight, a progress bar. Each accent gives its own result. What "
