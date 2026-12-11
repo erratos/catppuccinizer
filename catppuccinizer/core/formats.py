@@ -3,7 +3,8 @@
 
 How a text file writes its colours (its syntax):
 - qml: "#rgb" / "#rrggbb" / "#aarrggbb" strings, color: "white", Qt.rgba(r, g, b, a);
-- svg: fill / stroke / stop-color… = #rrggbb (or #rrggbbaa, white, black);
+- svg: fill / stroke / stop-color… = #rrggbb (or #rrggbbaa, white, black, rgb(r, g, b),
+  rgba(r, g, b, a), rgb(r g b / a), in numbers or percentages);
 - hex: "#rgb" / "#rrggbb" / "#rrggbbaa" strings, and "white"… after a key naming a
   colour (GRUB's theme.txt: item_color = "#cccccc", CSS-like files).
 syntax_of() picks it from the extension (.qml, .svg / .svgz, else hex)."""
@@ -24,6 +25,10 @@ NAMED = {"black": "#000000", "white": "#ffffff", "gray": "#808080", "grey": "#80
 # ---------------------------------------------------------------- text colours
 SVG_RE = re.compile(r"((?:fill|stroke|stop-color|flood-color|lighting-color|color)\s*[:=]\s*[\"']?)"
                     r"(#[0-9a-fA-F]{8}|#[0-9a-fA-F]{6}|#[0-9a-fA-F]{3}\b|white|black)", re.I)
+# rgb() / rgba(): what is inside is read by parse_rgb_function (CSS forms)
+SVG_RGB_RE = re.compile(r"((?:fill|stroke|stop-color|flood-color|lighting-color|color)\s*[:=]\s*[\"']?)"
+                        r"(rgba?\([^()]*\))", re.I)
+NUMBER_RE = re.compile(r"[+-]?(?:\d+\.?\d*|\.\d+)%?")
 QML_HEX_RE = re.compile(r"\"(#[0-9a-fA-F]{8}|#[0-9a-fA-F]{6}|#[0-9a-fA-F]{3})\"")
 QML_NAMED_RE = re.compile(r"(\b(?:color|[a-zA-Z]*Color)\s*:\s*)\"(black|white|gray|grey)\"")
 QML_RGBA_RE = re.compile(r"Qt\.rgba\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*\)")
@@ -66,6 +71,30 @@ def write_text(f, text):
         f.write_text(text)
 
 
+def parse_rgb_function(fn):
+    """'rgb(61, 174, 233)', 'rgba(24%, 68%, 91%, 0.5)', 'rgb(61 174 233 / 50%)' -> its
+    colour as '#rrggbb', or None when it is not one (a variable, a missing value)."""
+    inner = fn[fn.index("(") + 1:-1]
+    head = inner.split("/")[0]
+    tokens = NUMBER_RE.findall(head)
+    rest = NUMBER_RE.sub("", head).replace(",", " ").strip()
+    if len(tokens) not in (3, 4) or rest or (len(tokens) == 4 and "," not in head):
+        return None
+    values = [float(v[:-1]) * 2.55 if v.endswith("%") else float(v) for v in tokens[:3]]
+    return rgb2hex([min(255.0, max(0.0, v)) for v in values])
+
+
+def write_rgb_function(fn, new):
+    """fn ('rgb(…)' as parse_rgb_function reads it) with its colour replaced by new
+    ('#rrggbb'): the same form, numbers or percentages, the alpha kept."""
+    values = iter(hex2rgb(new).tolist())
+
+    def one(m):
+        v = next(values)
+        return f"{v / 2.55:.4g}%" if m.group().endswith("%") else str(round(v))
+    return NUMBER_RE.sub(one, fn, count=3)
+
+
 def _rgba_hex(m):
     return rgb2hex([float(m.group(i)) * 255 for i in (1, 2, 3)])
 
@@ -92,6 +121,9 @@ def collect_text_colours(files, syntax=None):
             for m in SVG_RE.finditer(text):
                 v = m.group(2).lower()
                 counts[NAMED.get(v) or parse_hex(v, False)[0]] += 1
+            for m in SVG_RGB_RE.finditer(text):
+                if (hx := parse_rgb_function(m.group(2))):
+                    counts[hx] += 1
     return counts
 
 
@@ -127,7 +159,13 @@ def recolour_text(text, syntax, lookup):
         if v in NAMED:
             return m.group(1) + lookup[NAMED[v]]
         return m.group(1) + sub_hex(v)
-    return SVG_RE.sub(sub_svg, text)
+
+    def sub_rgb(m):
+        hx = parse_rgb_function(m.group(2))
+        if hx is None or hx not in lookup:
+            return m.group()
+        return m.group(1) + write_rgb_function(m.group(2), lookup[hx])
+    return SVG_RGB_RE.sub(sub_rgb, SVG_RE.sub(sub_svg, text))
 
 
 def recolour_text_file(f, lookup, syntax=None):

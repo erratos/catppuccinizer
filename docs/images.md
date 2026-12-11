@@ -152,7 +152,8 @@ send more dark colours to the palette's dark grays.
 ## SVG / SVGZ
 
 SVG files stay vector: the colours written in the file (`fill`, `stroke`,
-`stop-color`…) are mapped to Catppuccin roles and replaced, nothing is
+`stop-color`…, as `#rrggbb`, `white`, `rgb(r, g, b)` or `rgba(…)`, in numbers or
+percentages, the alpha kept) are mapped to Catppuccin roles and replaced, nothing is
 rasterised, so the result scales like the original. `-m` works as for images
 (names or `#rrggbb`); `--preview` renders a before/after PNG with
 `rsvg-convert` when it is installed.

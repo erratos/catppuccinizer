@@ -62,6 +62,31 @@ class HexSyntax(unittest.TestCase):
             folder.Part("x", "sound")
 
 
+SVG = '''<svg xmlns="http://www.w3.org/2000/svg">
+<stop style="stop-color:rgb(255,65,108)"/><stop stop-color="rgba(24%, 68%, 91%, 0.5)"/>
+<path fill="#3daee9" stroke="rgb(61 174 233 / 50%)" style="fill:rgb(var(--x))"/>
+<text>rgb(1, 2, 3)</text></svg>
+'''
+
+
+class SvgSyntax(unittest.TestCase):
+    def test_collect(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            f = Path(tmp) / "icon.svg"
+            f.write_text(SVG)
+            counts = collect_text_colours([f])
+        # rgb() in numbers or percentages, as a colour property only; rgb(var(…)) is not one
+        self.assertEqual(counts, {"#3daee9": 2, "#ff416c": 1, "#3dade8": 1})
+
+    def test_recolour(self):
+        new = recolour_text(SVG, "svg", {"#3daee9": "#cba6f7", "#ff416c": "#f38ba8", "#3dade8": "#89b4fa"})
+        self.assertIn('style="stop-color:rgb(243,139,168)"', new)
+        self.assertIn('stop-color="rgba(53.73%, 70.59%, 98.04%, 0.5)"', new)     # alpha kept
+        self.assertIn('fill="#cba6f7" stroke="rgb(203 166 247 / 50%)"', new)
+        self.assertIn("fill:rgb(var(--x))", new)
+        self.assertIn("<text>rgb(1, 2, 3)</text>", new)
+
+
 class Folder(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="catppuccinizer-test-"))
