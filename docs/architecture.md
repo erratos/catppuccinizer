@@ -365,6 +365,79 @@ use the accent rendered once per flavour, then copied. `colours(fold)` is the
 `--colours` list; `preview_still` / `preview_moving` the `--preview` /
 `--preview-animation` of the folder (the largest image, the longest animation).
 
+### Icon themes (design, not built yet)
+
+An `icons` target recolours a whole icon theme (freedesktop icon theme: a
+folder with `index.theme`). Measured on the themes of a test machine:
+
+| Theme | SVG files | Links | Literal colours | Icons with only Plasma's colour-scheme style |
+|---|---|---|---|---|
+| Papirus | 65 989 (143 MB) | 44 179 to files, inside the theme | 7 174 | 8 906 |
+| Papirus-Dark | 3 970 | 3 609 to files, 46 to folders, 42 of them to `../Papirus` | 46 | 3 891 |
+| breeze-dark | 7 859 | 12 046 to files, 58 to folders | 1 747 | 4 949 |
+| candy-icons | 1 152 | 2 708 to files | 555 | 22 |
+| klassy-dark | 1 909 | 6 to folders | 13 | 11 |
+
+Reading every SVG of Papirus and counting its colours takes 6.9 s.
+
+- **Sources**: themes of `~/.local/share/icons` and `/usr/share/icons` whose
+  `index.theme` lists `Directories=`; not `hicolor` (the fallback every theme
+  inherits, with links to `/opt`), not cursor themes (no `Directories=`).
+  Marker: `index.theme`, so archives work as for the other targets.
+- **Links kept as links**: `copy_folder` gets a mode that recreates a link
+  whose target is inside the theme as the same relative link, to a file or to
+  a folder; a link out of the theme is still refused (Security), except to a
+  sibling theme (below). Only regular files are recoloured: Papirus is 66 000
+  files written, its 44 000 links stay links.
+- **One colour table per theme**: every SVG / SVGZ counted together, one
+  mapping, so a colour gives the same result in every icon and `-m NAME=TARGET`
+  applies to the whole theme.
+- **Plasma's colour-scheme style recoloured by meaning**: `<style
+  id="current-color-scheme">` (`.ColorScheme-Text { color:#… }`, used through
+  `currentColor`) is replaced at load by KIconLoader with the colours of the
+  Plasma colour scheme, so Plasma shows the scheme's colours whatever the file
+  says; GTK applications (Firefox, GIMP, GTK dialogs: Plasma gives them the same
+  icon theme) draw the file as written. Each class gets the Catppuccin colour of
+  its meaning, as the Catppuccin colour schemes give it: `Text`, `ViewText`,
+  `ButtonText` → text; `Background`, `ViewBackground` → base; `ButtonBackground`
+  → surface0; `Highlight`, `Accent`, `*Focus`, `*Hover` → accent;
+  `PositiveText` → green; `NeutralText` → yellow; `NegativeText` → red; another
+  class keeps its colour. These colours stay out of the theme's table (Breeze
+  writes `#3daee9` as `Highlight` in 6 000 files) and out of `-m`.
+- **Accent: the folder colour**. The text rule (most used saturated colour)
+  picks `#414559` in Papirus (a dark slate from its folder variants) and
+  `#383e51` in Breeze. With `--accent-rule theme` the colours of the `folder`
+  icon (`places`, its link followed) go to the accent; a theme whose folder
+  uses the colour scheme (Breeze: `ColorScheme-Accent`) sends no literal colour
+  to it. `dominant` keeps the text rule, `single` only a theme of one saturated
+  colour.
+- **Themes built on another** (Papirus-Dark and Papirus-Light link folders to
+  `../Papirus`): the sibling is recoloured in the same build, written beside the
+  result under its own name, with the links pointing to it and one colour table
+  for both. `Inherits=` keeps its original value (breeze-dark, hicolor: icons
+  missing from the theme come from there, not recoloured).
+- **Raster icons** (PNG; none in Papirus or Breeze, 4 in candy-icons, 51
+  legacy ones in Adwaita): recoloured as the images of a theme folder (`auto`:
+  `keys` or `lut`), an image colour the same as a colour of the theme's table
+  taking that colour's target (as `--accent-rule theme` does with text colours).
+- **Left out of the result**: `icon-theme.cache` (GTK's index, rebuilt by
+  `gtk-update-icon-cache` when present) and `*.rcc` (Breeze ships its icons a
+  second time in `breeze-icons.rcc`, a binary resource not recoloured).
+- **Name**: `index.theme` gets `Name=<name> Catppuccin <Flavour> <Accent>`,
+  the folder the usual output name (`catppuccin-mocha-papirus-mauve`).
+- **Steps**: install into `~/.local/share/icons` (no sudo); apply with
+  `/usr/lib/plasma-changeicons <name>` (plasma-workspace: writes `kdeglobals`
+  and tells running applications), the previous theme kept for restore;
+  restore selects it again and removes the installed themes. `--preview`: a
+  sheet of a few icons (folder, common applications) before and after, with
+  `rsvg-convert` as the image target does for SVG.
+- **Size**: each result of Papirus is 143 MB of files (about 470 MB on disk,
+  66 000 small files); `-f all -a all` would make 56 of them.
+
+`core.formats` reads SVG colours written `rgb(r, g, b)` / `rgba(…)` too: 883 of
+the 1 152 SVG of candy-icons use that form (761 colours in the theme instead of
+555 with `#rrggbb` alone).
+
 ### Steps
 
 `build()` writes the result into the output folder (`--preview`: only
