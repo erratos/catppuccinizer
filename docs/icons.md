@@ -97,6 +97,35 @@ The size is said before anything is written: a result of Papirus is 142 MB in
 70 000 files (about 330 MB on disk), and `-f all -a all` makes 56 of them.
 Building Papirus-Dark with Papirus takes about 17 s.
 
+## Steps
+
+No step needs root. Install and apply need a single flavour and accent; add
+`--dry-run` to only list what they would copy and run.
+
+```bash
+catppuccinize icons Papirus-Dark -a lavender --apply
+catppuccinize icons --restore                          # your previous icon theme
+```
+
+### Install
+
+`--install` copies the result to `~/.local/share/icons/`, where *System
+Settings → Colours & Themes → Icons* lists it. A theme built on another is
+installed with it, the two folders side by side, the links kept.
+
+### Apply
+
+`--apply` installs, then selects it with Plasma's `plasma-changeicons`, as
+System Settings does: `kdeglobals`, the running applications, and the icon
+theme of GTK applications (`~/.config/gtk-3.0/settings.ini`, `gtk-4.0`,
+`~/.gtkrc-2.0`). The icon theme in use before is remembered (in
+`~/.local/state/catppuccinizer/icons.json`) for `--restore`.
+
+### Restore
+
+`--restore` selects the previous icon theme again and removes the themes
+catppuccinizer installed. It builds nothing.
+
 ## Preview
 
 `--preview` draws a few icons of the theme (folder, home, downloads, trash,

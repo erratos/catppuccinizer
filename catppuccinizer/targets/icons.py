@@ -13,6 +13,11 @@ another beside it (Papirus-Dark on Papirus) is recoloured with it: a result is t
 two folders, side by side, the links of one leading into the other. --preview
 shows a few icons (folder, applications, actions) before and after, without
 building the theme; it needs rsvg-convert (librsvg).
+
+--install copies the result (both folders, links kept) to ~/.local/share/icons;
+--apply selects it with Plasma's plasma-changeicons (kdeglobals, running
+applications and the GTK settings), the theme in use before being remembered;
+--restore selects that one again and removes what was installed.
 """
 import os
 import re
@@ -27,9 +32,11 @@ from ..core import folder, naming, recolor
 from ..core.formats import RASTER, collect_icon_colours, collect_text_colours, read_text, recolour_text
 from ..core.mapping import (CLASS_ROLES, apply_maps, choose_accent, map_colour_counts, note_accent_ignored,
                             print_colours, scheme_lookup, text_lookup)
-from ..core.options import Option, previewing
+from ..core.naming import check_name
+from ..core.options import Option, previewing, step
 from ..core.palette import FLAVOR_TITLES, rgb, saturated
-from ..core.parts import note_unused
+from ..core.parts import check_parts, note_unused, single
+from ..core.paths import state_file
 from ..core.sources import item, link, section, theme_in, tidy
 from ..core.system import copy_folder, get_ini, set_ini, which
 from ..core.target import Target
@@ -40,6 +47,11 @@ NOT_THEMES = ("hicolor",)                     # the fallback every theme inherit
 LEFT_OUT = ("icon-theme.cache", "*.rcc")      # GTK's index; Breeze's icons a second time
 SVG = (".svg", ".svgz")
 PART = "icons"
+USER_DIR = SEARCH[0]
+# Plasma's tool that sets the icon theme (plasma-workspace, not on $PATH): where Arch,
+# Fedora and Debian put it
+CHANGE_ICONS = ["/usr/lib/plasma-changeicons", "/usr/libexec/plasma-changeicons",
+                "/usr/lib/*/libexec/plasma-changeicons", "/usr/lib64/libexec/plasma-changeicons"]
 PARTS = [folder.Part(PART, "text", tuple(f"*{s}" for s in SVG), label="SVG icons", syntax="icon")]
 
 
@@ -203,6 +215,7 @@ class IconsTarget(Target):
     name = "icons"
     marker = MARKER
     help = "recolour an icon theme (Papirus, Breeze, …)"
+    touches = f"your Plasma settings: {tidy(USER_DIR)} and the icon theme (kdeglobals, GTK settings)"
     accent_also = "the SVG colours mapped to accent"
     # not the store itself (core.online): an archive given as a source loses its links
     # (core.archives), and an icon theme needs them; unpacked with tar, they are kept
@@ -221,10 +234,40 @@ class IconsTarget(Target):
                    help="installed icon theme name or folder (default: the theme in use)"),
             *recolor.method_options(help="how PNG icons are recoloured (SVG icons keep their "
                                          "vectors: their colours are replaced)"),
+            step("install", help=f"copy the result to {tidy(USER_DIR)}"),
+            step("apply", help="install, then select it as the icon theme",
+                 explain="Here: Plasma's plasma-changeicons selects it, as System Settings "
+                         "would do: kdeglobals, the running applications and the GTK "
+                         "settings; the theme in use before is remembered."),
+            step("restore", help="select the previous icon theme again and remove the "
+                                 "installed ones"),
         ]
+
+    def check(self, a):
+        check_parts(a, [PART])
+        if (a.install or a.apply) and (len(a.flavor) > 1 or not single(a, [PART])):
+            raise SystemExit("--install / --apply need a single flavour and a single accent "
+                             "(-f FLAVOR -a ACCENT)")
 
     def build(self, a):
         return build(a)
+
+    def install(self, a, built, system):
+        install(built[0], system)
+
+    def apply(self, a, built, system):
+        current = theme_in_use()
+        system.keep_previous(state_file("icons"), current)          # for restore
+        change_icons(system, built[0][0].name)
+
+    def restore(self, a, system):
+        state, installed = system.restore_state(state_file("icons"), "icon theme")
+        if "previous" in state:
+            change_icons(system, check_name(state["previous"], "icon theme"))
+        elif theme_in_use() in installed:
+            print("  note: no previous icon theme remembered: select one in System Settings, "
+                  "Colours & Themes, Icons")
+        system.uninstall(state_file("icons"), USER_DIR, installed)
 
     def colours(self, a):
         return colours(a)
@@ -382,6 +425,35 @@ def outputs(a):
     announce([root, *sibs], len(a.flavor) * len(sets))
     return [naming.planned(a.out / n, folder=True) for flv in a.flavor for _, name in sets
             for n in result_names([root, *sibs], flv, name, a).values()]
+
+
+def install(folders, system):
+    """Copy a result to USER_DIR: the theme and those it is built on, side by side,
+    the links of one into the other kept (the latter first: no link left broken)."""
+    for f in reversed(folders):
+        system.install_tree(f, USER_DIR, state_file("icons"), "icon theme", keep_links=True,
+                            siblings={s: USER_DIR / s.name for s in folders if s != f})
+
+
+def change_icons_tool():
+    """Plasma's plasma-changeicons, or None."""
+    for pattern in CHANGE_ICONS:
+        for exe in sorted(Path("/").glob(pattern.lstrip("/"))):
+            if os.access(exe, os.X_OK):
+                return exe
+    return None
+
+
+def change_icons(system, name):
+    """Select the icon theme name. plasma-changeicons takes no option: whatever it is
+    given becomes the icon theme, so the name is checked first (no leading '-')."""
+    check_name(name, "icon theme")
+    exe = change_icons_tool()
+    if exe is None and not system.dry_run:
+        raise SystemExit("plasma-changeicons not found (Plasma's plasma-workspace): select the "
+                         f"icon theme {name} in System Settings, Colours & Themes, Icons")
+    if system.run([exe or "plasma-changeicons", name]):
+        raise SystemExit(f"plasma-changeicons could not select {name}")
 
 
 def build(a):

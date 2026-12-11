@@ -4,6 +4,8 @@ table's targets, a theme built on another read with it."""
 import argparse
 import contextlib
 import io
+import json
+import os
 import re
 import shutil
 import sys
@@ -21,7 +23,7 @@ from catppuccinizer.core.formats import collect_icon_colours, recolour_text  # n
 from catppuccinizer.core.mapping import choose_accent, scheme_lookup         # noqa: E402
 from catppuccinizer.core.options import defaults                            # noqa: E402
 from catppuccinizer.core.palette import rgb, rgb2hex                         # noqa: E402
-from catppuccinizer.core.system import copy_folder                          # noqa: E402
+from catppuccinizer.core.system import System, copy_folder                  # noqa: E402
 from catppuccinizer.targets import icons                                    # noqa: E402
 
 STYLE = ('<style id="current-color-scheme" type="text/css">.ColorScheme-Text { color:#232629; } '
@@ -264,3 +266,61 @@ class Target(unittest.TestCase):
         with Image.open(out / "previews/catppuccin-mocha-base-dark-mauve.png") as im:
             self.assertEqual(im.height, 2 * 96 + 3 * 16)
         self.assertEqual([p.name for p in out.iterdir()], ["previews"])     # nothing built
+
+
+class Steps(unittest.TestCase):
+    """install / apply / restore, in a folder of the test: plasma-changeicons is never
+    run (it takes no option: any argument becomes the icon theme)."""
+
+    def setUp(self):
+        from unittest import mock
+        self.tmp = Path(tempfile.mkdtemp(prefix="catppuccinizer-test-"))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.base, self.dark = make_themes(self.tmp / "icons")
+        self.user = self.tmp / "user-icons"
+        self.selected = []
+        for patch in (mock.patch.dict(os.environ, {"CATPPUCCINIZER_STATE": str(self.tmp / "state")}),
+                      mock.patch.object(icons, "USER_DIR", self.user),
+                      mock.patch.object(icons, "theme_in_use", lambda: "klassy-dark"),
+                      mock.patch.object(icons, "change_icons_tool", lambda: Path("/nonexistent/plasma-changeicons")),
+                      mock.patch.object(System, "run", lambda s, cmd: s._say("run", " ".join(map(str, cmd)), cmd)
+                                        and self.selected.append(cmd[-1]) and 0)):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def run_cli(self, *argv):
+        from catppuccinizer.cli import main
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+            main(["icons", *argv])
+        return out.getvalue()
+
+    def test_dry_run(self):
+        out = self.run_cli(str(self.dark), "-a", "peach", "--apply", "--dry-run", "-o", str(self.tmp / "out"))
+        self.assertIn(f"-> {self.user}/catppuccin-mocha-base-peach", out)
+        self.assertIn(f"-> {self.user}/catppuccin-mocha-base-dark-peach", out)
+        self.assertIn("would run /nonexistent/plasma-changeicons catppuccin-mocha-base-dark-peach", out)
+        self.assertFalse(self.user.exists())
+        self.assertFalse((self.tmp / "state").exists())
+        self.assertEqual(self.selected, [])
+
+    def test_apply_restore(self):
+        self.run_cli(str(self.dark), "-a", "peach", "--apply", "-o", str(self.tmp / "out"))
+        dark, base = self.user / "catppuccin-mocha-base-dark-peach", self.user / "catppuccin-mocha-base-peach"
+        self.assertEqual(str((dark / "64x64").readlink()), f"../{base.name}/64x64")
+        self.assertTrue((dark / "64x64/places/folder.svg").is_file())     # through the link
+        self.assertEqual(self.selected, [dark.name])
+        state = json.loads((self.tmp / "state/icons.json").read_text())
+        self.assertEqual(state, {"installed": sorted([dark.name, base.name]), "previous": "klassy-dark"})
+        self.run_cli("--restore")
+        self.assertEqual(self.selected, [dark.name, "klassy-dark"])
+        self.assertEqual(list(self.user.iterdir()), [])
+        self.assertFalse((self.tmp / "state/icons.json").exists())
+
+    def test_checks(self):
+        with self.assertRaises(SystemExit) as e:
+            self.run_cli(str(self.dark), "-a", "peach", "-f", "mocha", "latte", "--install")
+        self.assertIn("single flavour", str(e.exception))
+        with self.assertRaises(SystemExit) as e:
+            icons.change_icons(System(), "--help")
+        self.assertEqual(self.selected, [])

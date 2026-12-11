@@ -208,16 +208,19 @@ class System:
                              "or add --dry-run to only see what would be done)")
 
     # ------------------------------------------------------------- files
-    def copy_tree(self, src, dst):
+    def copy_tree(self, src, dst, keep_links=False, siblings=None):
         """dst becomes a copy of the folder src (an older dst is replaced at once):
-        files 644, folders 755, no link followed out of src."""
+        files 644, folders 755, no link followed out of src; keep_links, siblings:
+        links inside src (or into the folders siblings maps to their copies) kept
+        as links (copy_folder: an icon theme)."""
         src, dst = Path(src), Path(dst)
         if self._say("copy", f"{src} -> {dst}", str(src), str(dst)):
             def copy():
                 dst.parent.mkdir(parents=True, exist_ok=True)
                 new, old = _temp_name(dst, "new"), _temp_name(dst, "old")
                 try:
-                    copy_folder(src, new, file_mode=FILE_MODE, dir_mode=DIR_MODE)
+                    copy_folder(src, new, file_mode=FILE_MODE, dir_mode=DIR_MODE,
+                                keep_links=keep_links, siblings=siblings)
                     if dst.is_symlink():
                         dst.unlink()            # replace the link itself, not what it points to
                     elif dst.exists():
@@ -306,13 +309,14 @@ class System:
     # A target that installs its results as folders (or files) of one system folder keeps their
     # names in its state file ("installed"), with what its apply step replaced
     # ("previous"): restore selects that again, then removes them.
-    def install_tree(self, src, base, state, what="name"):
+    def install_tree(self, src, base, state, what="name", keep_links=False, siblings=None):
         """Copy the folder src to base/<its name> (the name checked first) and add it
-        to the state file's installed results. Returns the installed folder."""
+        to the state file's installed results (keep_links, siblings: copy_tree).
+        Returns the installed folder."""
         src = Path(src)
         data = self.load_state(state)
         dst = place(base, src.name, what)
-        self.copy_tree(src, dst)
+        self.copy_tree(src, dst, keep_links, siblings)
         data["installed"] = sorted({*data.get("installed", []), src.name})
         self.save_state(state, data)
         return dst

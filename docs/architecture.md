@@ -98,7 +98,7 @@ tests/
 | `paths.cache_dir()` / `give_back(path)` | where to store things (the invoking user's home under sudo), sudo ownership |
 | `paths.state_file(target, system)` | where a step keeps what `restore` needs (the theme in use before…) |
 | `system.System` | `copy_tree`, `copy_file`, `write_text(…, backup=True)`, `remove`, `run`, `load_state` / `save_state`: every change a step makes, printed (only listed with `--dry-run`) |
-| `System.install_tree(src, base, state)` / `install_file(src, base, state)` / `keep_previous(state, current, name)` / `restore_state(state)` / `uninstall(state, base, names)` | results installed as folders (or files) of one system folder: copied and remembered; what apply replaced, remembered once; for restore, the state and the installed names (checked); removed |
+| `System.install_tree(src, base, state, keep_links, siblings)` / `install_file(src, base, state)` / `keep_previous(state, current, name)` / `restore_state(state)` / `uninstall(state, base, names)` | results installed as folders (or files) of one system folder: copied and remembered; what apply replaced, remembered once; for restore, the state and the installed names (checked); removed |
 | `system.get_variable(text, key)` / `set_variable(text, key, value, raw)` / `unquote(raw)` | a `KEY="value"` file (`/etc/default/grub`): the raw value; the text with it set (checked and quoted), restored (`raw`) or removed (`None`), the rest byte for byte |
 | `system.get_ini(text, section, key)` / `set_ini(text, section, key, value)` / `config_text(path)` | an INI file (`plymouthd.conf`, `index.theme`: a section name may hold spaces, `[Icon Theme]`): a key of a section read, set or removed (`None`), the rest byte for byte; a KDE nested group is a list (`["Greeter", "Wallpaper"]`: `[Greeter][Wallpaper]`); a configuration file as it is (`""` when missing) |
 | `settings.setting(flag, help, check=… / choices=…)` / `integer` / `decimal` / `pattern` / `plain_text` | a [system setting](#system-settings) and the checks of its value (`default` always accepted) |
@@ -366,7 +366,7 @@ use the accent rendered once per flavour, then copied. `colours(fold)` is the
 `--colours` list; `preview_still` / `preview_moving` the `--preview` /
 `--preview-animation` of the folder (the largest image, the longest animation).
 
-### Icon themes (`targets/icons.py`; the system steps not yet)
+### Icon themes (`targets/icons.py`)
 
 An `icons` target recolours a whole icon theme (freedesktop icon theme: a
 folder with `index.theme`). Measured on the themes of a test machine:
@@ -443,10 +443,14 @@ writing of one result:
   second time in `breeze-icons.rcc`, a binary resource not recoloured).
 - **Name**: `index.theme` gets `Name=<name> Catppuccin <Flavour> <Accent>`,
   the folder the usual output name (`catppuccin-mocha-papirus-mauve`).
-- **Steps**: install into `~/.local/share/icons` (no sudo); apply with
-  `/usr/lib/plasma-changeicons <name>` (plasma-workspace: writes `kdeglobals`
-  and tells running applications), the previous theme kept for restore;
-  restore selects it again and removes the installed themes. `--preview`: a
+- **Steps**: install into `~/.local/share/icons` (no sudo), the result and the
+  themes it is built on side by side, links kept (`System.install_tree(...,
+  keep_links, siblings)`); apply with `plasma-changeicons <name>`
+  (plasma-workspace, in `/usr/lib` or a `libexec`: writes `kdeglobals` and the
+  GTK settings, tells running applications), the previous theme kept for
+  restore; restore selects it again and removes the installed themes.
+  `plasma-changeicons` takes no option: whatever it is given becomes the icon
+  theme, so the name is checked (no leading `-`) and the tests never run it. `--preview`: a
   sheet of a few icons (folder, common applications) before and after, with
   `rsvg-convert` as the image target does for SVG.
 - **Size**: each result of Papirus is 143 MB of files (about 470 MB on disk,
