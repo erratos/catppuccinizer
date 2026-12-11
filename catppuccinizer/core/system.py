@@ -73,13 +73,36 @@ def _chmod(path, mode):
         os.chmod(path, mode)
 
 
-def copy_folder(src, dst, ignore=(), file_mode=None, dir_mode=None):
+def copy_folder(src, dst, ignore=(), file_mode=None, dir_mode=None, keep_links=False, siblings=None):
     """Copy the folder src into dst (created), without following links out of src:
     a link to a file inside src is copied as that file, any other link (to a
     folder, out of src, broken) and special files are skipped, with a note.
-    ignore: glob patterns of names to leave out. Returns the skipped paths."""
+    ignore: glob patterns of names to leave out. Returns the skipped paths.
+
+    keep_links: a link to a file or a folder inside src stays a link, to the same
+    place in dst. siblings: {folder: its copy}, folders beside src that src links
+    into (an icon theme built on another): such a link points to the copy. The
+    links written are relative and go through no other link, so they reach the
+    same file in dst as in src; any other link is skipped, as above."""
     src, dst = Path(src), Path(dst)
     root, skipped = src.resolve(), []
+    keep_links = keep_links or bool(siblings)
+    homes = [(root, dst)] + [(Path(s).resolve(), Path(d)) for s, d in (siblings or {}).items()]
+
+    def relink(link, out, folder):
+        """The text of the link to write at out for the link of src (to a folder or to
+        a regular file), or None."""
+        try:
+            real = link.resolve(strict=True)
+        except (OSError, RuntimeError):
+            return None
+        if not (real.is_dir() if folder else real.is_file()):
+            return None
+        for home, copy in homes:
+            if real.is_relative_to(home):
+                return os.path.relpath(copy / real.relative_to(home), out.parent)
+        return None
+
     for dirpath, dirnames, filenames in os.walk(src):     # does not enter linked folders
         d = Path(dirpath)
         out = dst / d.relative_to(src)
@@ -87,12 +110,22 @@ def copy_folder(src, dst, ignore=(), file_mode=None, dir_mode=None):
         if dir_mode is not None:
             _chmod(out, dir_mode)
         for name in list(dirnames):
-            if (d / name).is_symlink() or any(Path(name).match(p) for p in ignore):
+            if any(Path(name).match(p) for p in ignore):
                 dirnames.remove(name)
-                if (d / name).is_symlink():
+            elif (d / name).is_symlink():
+                dirnames.remove(name)
+                if keep_links and (text := relink(d / name, out / name, folder=True)):
+                    os.symlink(text, out / name)
+                else:
                     skipped.append(d / name)
         for name in filenames:
             if any(Path(name).match(p) for p in ignore):
+                continue
+            if keep_links and (d / name).is_symlink():
+                if text := relink(d / name, out / name, folder=False):
+                    os.symlink(text, out / name)
+                else:
+                    skipped.append(d / name)
                 continue
             real = source_file(d / name, root)
             if real is None:

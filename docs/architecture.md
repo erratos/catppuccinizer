@@ -106,7 +106,7 @@ tests/
 | `declarative.load(path, builtin)` | the `Target` a TOML file describes ([below](#declarative-targets-toml)) |
 | `sources.theme_folders(base, marker)` | the theme folders of a folder: those with a file matching `marker` (`"*.plymouth"`) |
 | `system.place(base, name)` / `naming.check_name(name)` | a system path built from a theme or package name, checked first (no `/`, `..`, leading `-`) |
-| `system.copy_folder(src, dst)` / `source_file(path, root)` | copy a source theme without following links out of it; the file to read for a theme file, or None |
+| `system.copy_folder(src, dst, keep_links=, siblings=)` / `source_file(path, root)` | copy a source theme without following links out of it (`keep_links`: links inside it stay links; `siblings`: `{theme it links into: its copy}`); the file to read for a theme file, or None |
 | `system.which(name)` / `read_text(path)` | a command's absolute path (as root: system folders only); a text file as it is, for a byte-exact rewrite |
 | `options.step(name, help, sudo, explain)` | the option of a system step: `--install`, `--apply`, `--test`, `--restore`; its long text is the common one (`STEP_EXPLAIN`) followed by `explain`, what this target's step does |
 | `options.image_file(image)` | the file of an option's illustration |
@@ -384,11 +384,12 @@ Reading every SVG of Papirus and counting its colours takes 6.9 s.
   `index.theme` lists `Directories=`; not `hicolor` (the fallback every theme
   inherits, with links to `/opt`), not cursor themes (no `Directories=`).
   Marker: `index.theme`, so archives work as for the other targets.
-- **Links kept as links**: `copy_folder` gets a mode that recreates a link
-  whose target is inside the theme as the same relative link, to a file or to
-  a folder; a link out of the theme is still refused (Security), except to a
-  sibling theme (below). Only regular files are recoloured: Papirus is 66 000
-  files written, its 44 000 links stay links.
+- **Links kept as links** (`copy_folder(keep_links=True, siblings=…)`, done): a
+  link to a file or a folder inside the theme stays a link; a link out of the
+  theme is still refused (Security), except to a sibling theme (below). Only
+  regular files are recoloured: Papirus is 66 000 files written, its 44 000
+  links stay links. Copying Papirus so takes 7.3 s (298 MB on disk), then
+  Papirus-Dark 0.5 s, its 46 folder links led to the copy of Papirus.
 - **One colour table per theme**: every SVG / SVGZ counted together, one
   mapping, so a colour gives the same result in every icon and `-m NAME=TARGET`
   applies to the whole theme.
@@ -723,7 +724,11 @@ How:
   folder (`system.source_file`, `copy_folder`); links out of it (to
   `/etc/shadow`, `~/.ssh`…), links to folders and special files are skipped
   with a note, so a downloaded theme cannot make a sudo run copy a private file
-  into a world-readable theme.
+  into a world-readable theme. With `keep_links` (icon themes), a link to a
+  file or a folder inside the theme stays a link: written again as a relative
+  path to where it really leads, through no other link, so in the copy it
+  reaches the same file and nothing out of the copy; a link into a sibling theme
+  given with `siblings` points to that theme's copy, never to the original.
 - **Copies** to the system get explicit rights (files 644, folders 755, whatever
   the umask), and replace the old copy at once: written under a temporary name
   next to it, then renamed (the old copy put back if the new one cannot take

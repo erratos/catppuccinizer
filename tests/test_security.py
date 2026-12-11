@@ -101,6 +101,31 @@ class Copies(Tmp):
                          ["broken", "dir-link", "dotdot-link", "fifo", "secret-link"])
         self.assertIn("note: skipped", out)
 
+    def test_copy_folder_keeping_links(self):
+        """keep_links (icon themes): links inside the theme stay links, relative, to the
+        same place in the copy; a link into a sibling theme points to its copy; any other
+        link is still skipped."""
+        src = self.make_source()
+        (src / "sub-link").symlink_to("sub")                        # a folder inside
+        (src / "chain").symlink_to("inside-link")                   # link to a link
+        (src / "sub/up").symlink_to("../a.txt")
+        (src / "abs").symlink_to(src.resolve() / "sub/b.txt")       # absolute, inside
+        (src / "fifo-link").symlink_to("fifo")
+        dst = self.tmp / "out"
+        skipped, out = quiet(copy_folder, src, dst, keep_links=True,
+                             siblings={self.tmp / "outside": self.tmp / "outside-copy"})
+        links = {str(p.relative_to(dst)): os.readlink(p) for p in dst.rglob("*") if p.is_symlink()}
+        self.assertEqual(links, {"inside-link": "a.txt", "sub-link": "sub", "chain": "a.txt",
+                                 "sub/up": "../a.txt", "abs": "sub/b.txt",
+                                 "dir-link": "../outside-copy"})
+        self.assertEqual((dst / "sub-link/b.txt").read_text(), "b")
+        self.assertEqual(sorted(p.name for p in skipped),
+                         ["broken", "dotdot-link", "fifo", "fifo-link", "secret-link"])
+        # without the sibling, the link out of the theme is skipped
+        skipped, _ = quiet(copy_folder, src, self.tmp / "out2", keep_links=True)
+        self.assertIn("dir-link", [p.name for p in skipped])
+        self.assertFalse((self.tmp / "out2/dir-link").is_symlink())
+
     def test_install_copy(self):
         src = self.make_source()
         dst = self.tmp / "themes/x"
