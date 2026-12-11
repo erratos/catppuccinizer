@@ -143,8 +143,9 @@ class Workers(unittest.TestCase):
     def test_memory(self):
         gb = 1 << 30
         self.assertEqual(self.workers(40 * gb, 1920 * 1080), 32)          # small images: every processor
-        self.assertEqual(self.workers(16 * gb, 3840 * 2160), 12)          # ~1 GB each, 80 % of 16 GB
-        self.assertEqual(self.workers(8 * gb, 7680 * 4320), 1)            # ~3.8 GB each
+        self.assertEqual(self.workers(16 * gb, 3840 * 2160), 28)          # ~470 MB each, 80 % of 16 GB
+        self.assertEqual(self.workers(8 * gb, 7680 * 4320), 4)            # ~1.4 GB each
+        self.assertEqual(self.workers(4 * gb, 7680 * 4320), 2)
         self.assertEqual(self.workers(1 * gb, 7680 * 4320), 1)            # never none
         self.assertEqual(self.workers(None, 7680 * 4320), 32)             # unknown: the processors
         self.assertEqual(self.workers(40 * gb, 100, jobs=3), 3)           # no more than the jobs
