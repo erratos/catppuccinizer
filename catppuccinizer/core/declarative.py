@@ -358,6 +358,7 @@ class TomlTarget(Target):
                        metavar="THEME", accept="dir", help=self.source_help),
                 *(recolor.method_options(keys_always="animation" in kinds)
                   if kinds & {"image", "animation"} else []),
+                *([folder.TEXT_LUT] if "text" in kinds and kinds & {"image", "animation"} else []),
                 *([PREVIEW_ANIMATION] if "animation" in kinds else []),
                 *steps, *settings, *configure]
 
@@ -512,7 +513,7 @@ class TomlTarget(Target):
         fold = folder.analyse(src, self.parts, a)
         using, sets = folder.results(a, fold, self.parts)
         if not using:
-            note_accent_ignored(a)
+            note_accent_ignored(a, folder.ignored_reason(fold))
         note_unused(a, using)
         if previewing(a):
             flv, (accents, aname) = a.flavor[0], sets[0]

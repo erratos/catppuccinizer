@@ -28,13 +28,28 @@ from . import recolor
 from .detect import detect_group, detect_params
 from .formats import (RASTER, SYNTAXES, anim_frames, anim_info, anim_sample, is_animated,
                       lossless_webp, recolour_text_file, save_animation, scheme_classes)
-from .mapping import (apply_maps, background_of, choose_accent, colour_report, print_colours,
+from .mapping import (NO_ACCENT, apply_maps, background_of, choose_accent, colour_report, print_colours,
                       RuleLookup, same_colour, scheme_lookup, style_accent, text_colours, text_lookup,
                       uses_accent)
+from .options import Option
 from .parts import accent_sets
+from .palette import hex2rgb
 from .system import source_file
 
 KINDS = ("text", "image", "animation")
+# the option of a target with text parts and images (its --method): the text colours
+# through the LUT of --method too
+TEXT_LUT = Option("--text-lut", label="Text colours through the LUT", switch=True, scope="method",
+                  when={"method": list(recolor.LUT_METHODS)},
+                  help="with --method lut, lut-accent or lutgen: the colours written in the text "
+                       "files (QML, SVG, theme files) go through that LUT too, instead of being "
+                       "mapped (-m does not apply to them then)",
+                  explain="By default the colours written in the text files are mapped to "
+                          "Catppuccin colours one by one (-m works with them), whatever --method "
+                          "does to the images. With this switch and a LUT method, they go "
+                          "through the same colour table as the images: each hue stays near its "
+                          "own, toned down; with lut-accent, the dominant hue of the text colours "
+                          "takes the accent.")
 
 
 @dataclass(frozen=True)
@@ -150,18 +165,28 @@ def analyse(root, parts, a, verbose=True):
         else:
             pictures.append((f, part.name))
     rule = getattr(a, "accent_rule", "theme")
+    lut = a.method if getattr(a, "text_lut", False) and getattr(a, "method", None) in recolor.LUT_METHODS else None
     for p in parts:
         if p.kind == "text":
             colors = text_colours(texts[p.name], a.map, strict=False, group=p.name, syntax=p.syntax,
                                   rule=rule)
+            hue = None
+            if lut == "lut-accent" and colors:
+                cs = list(colors.values())
+                hue = recolor.peak_hue([hex2rgb(c["source"]) for c in cs], [c.get("count", 1) for c in cs])
             fold.texts[p.name] = Texts(p.label or p.name, p.syntax, texts[p.name], colors,
-                                       style_accent(scheme_classes(texts[p.name])))
+                                       style_accent(scheme_classes(texts[p.name])), lut, hue)
             if verbose and colors:
-                print(f"  {p.label or p.name} colours")
-                print_colours(colors)
+                if lut:
+                    print(f"  {p.label or p.name}: {len(colors)} colours, through the {lut} method"
+                          + (f" (the hues around {hue:.0f}° to the accent)" if hue is not None else ""))
+                else:
+                    print(f"  {p.label or p.name} colours")
+                    print_colours(colors)
     # the text colours that go to the accent (-m included): with --accent-rule theme,
-    # the same colour in an image goes to it too
-    like = [c["source"] for t in fold.texts.values() for c in t.colors.values() if c["target"] == "accent"]
+    # the same colour in an image goes to it too (not with a LUT: none goes to it)
+    like = [c["source"] for t in fold.texts.values() if not t.lut
+            for c in t.colors.values() if c["target"] == "accent"]
     for f, part in pictures:
         fold.pictures[f] = pic = picture(f, part, a, f.relative_to(root), verbose, like)
         pic.clash = clash(pic, like)
@@ -209,6 +234,17 @@ def results(a, fold, parts):
     used |= {p.part for p in fold.pictures.values() if p.uses_accent}
     using = [p.name for p in parts if p.name in used]
     return using, accent_sets(a, using)
+
+
+def ignored_reason(fold):
+    """Why no part uses the accent (core.mapping.note_accent_ignored): the LUT method
+    when every text with colours and every picture goes through one that leaves it
+    out, else no colour mapped to the accent."""
+    methods = [t.lut for t in fold.texts.values() if t.colors or t.style_accent]
+    methods += [p.method for p in fold.pictures.values()]
+    if methods and all(m in recolor.NO_ACCENT_METHODS for m in methods):
+        return recolor.accent_ignored_reason(methods[0], None)
+    return NO_ACCENT
 
 
 def colours(fold, name=None):

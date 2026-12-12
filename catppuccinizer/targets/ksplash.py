@@ -69,6 +69,7 @@ class KSplashTarget(Target):
             Option("theme", label="Splash screen", nargs="?", default="org.kde.breeze.desktop", metavar="THEME",
                    accept="dir", help="look-and-feel id or folder (default: org.kde.breeze.desktop)"),
             *recolor.method_options(keys_always=True),
+            folder.TEXT_LUT,
             PREVIEW_ANIMATION,
             step("install", help=f"copy the result to {USER_DIR}"),
             step("apply", help="install, then select it as the splash screen",
@@ -305,7 +306,7 @@ def build(a):
     preview_src = source_file(pkg / "contents/previews/splash.png", pkg)
     using, sets = folder.results(a, fold, FILES)
     if not using:
-        note_accent_ignored(a)
+        note_accent_ignored(a, folder.ignored_reason(fold))
     note_unused(a, using)
     if previewing(a):
         preview(a, fold, pkg, slug, sets)

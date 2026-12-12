@@ -367,6 +367,13 @@ use the accent rendered once per flavour, then copied. `colours(fold)` is the
 `--colours` list; `preview_still` / `preview_moving` the `--preview` /
 `--preview-animation` of the folder (the largest image, the longest animation).
 
+A target with text parts and images offers `folder.TEXT_LUT` (`--text-lut`) next
+to its `--method` options (ksplash adds it, a TOML target gets it from its
+parts): with a LUT method, `analyse` sets `Texts.lut` (and, for `lut-accent`, the
+dominant hue of the text colours, `Texts.hue`), and the text colours go through
+`recolor.LutLookup` instead of the table. `ignored_reason(fold)` says why `-a`
+has no effect (a LUT method without the accent, or no colour mapped to it).
+
 ### Icon themes (`targets/icons.py`)
 
 An `icons` target recolours a whole icon theme (freedesktop icon theme: a

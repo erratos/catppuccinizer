@@ -143,6 +143,34 @@ class Folder(unittest.TestCase):
         if not fold.pictures[self.src / "icons/Select.PNG"].uses_accent:
             self.assertEqual(sum(1 for k in done if k[0].name == "Select.PNG"), 1)
 
+    def test_text_lut(self):
+        def written(a):
+            fold = self.analyse(a)
+            using, sets = folder.results(a, fold, PARTS)
+            out = {}
+            for accents, name in sets:
+                dst = Path(tempfile.mkdtemp(dir=self.tmp)) / name
+                shutil.copytree(self.src, dst, symlinks=True)
+                with contextlib.redirect_stdout(io.StringIO()):
+                    folder.write(fold, "mocha", accents, a, lambda f, d=dst: d / f.relative_to(self.src), {})
+                out[name] = (dst / "theme.txt").read_text()
+            return fold, out
+        a = args(method="lut", text_lut=True, map=["#3daee9=accent"])
+        fold, out = written(a)
+        self.assertEqual(fold.texts["text"].lut, "lut")
+        self.assertFalse(fold.texts["text"].uses_accent())               # lut: no accent, -m ignored
+        new = next(iter(out.values()))
+        cube = recolor.lut_for("lut", "mocha", a)
+        self.assertIn(recolor.LutLookup(cube, ["#3daee9"])["#3daee9"] + "80", new)
+        self.assertNotIn("#cba6f780", new)
+        fold, _ = written(args(method="lut", text_lut=False))            # the switch off: mapped
+        self.assertIsNone(fold.texts["text"].lut)
+        fold, _ = written(args(method="keys", text_lut=True))            # not a LUT method: mapped
+        self.assertIsNone(fold.texts["text"].lut)
+        fold, out = written(args(method="lut-accent", text_lut=True, accent=["mauve", "peach"]))
+        self.assertTrue(fold.texts["text"].uses_accent())                # the hue of #3daee9 to the accent
+        self.assertEqual(len(set(out.values())), 2)
+
     def test_previews(self):
         a = args()
         fold = self.analyse(a)

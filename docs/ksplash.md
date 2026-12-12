@@ -45,6 +45,13 @@ anything; a name applies to every part that has it. The parts are `vector`
 (QML / SVG), `animations` and `images`: `-a mauve animations=peach` gives the
 animations their own accent ([parts](colours.md#parts-an-accent-each)).
 
+`--method` chooses how the images are recoloured; the QML / SVG colours stay
+mapped whatever it is. With a LUT method (`lut`, `lut-accent`, `lutgen`),
+`--text-lut` sends them through the same LUT as the images: each colour keeps
+its hue, toned down like the photos, instead of becoming a Catppuccin colour
+(`-m` does not apply to them then; with `lut-accent`, the dominant hue of the
+QML / SVG colours takes the accent).
+
 ## Steps
 
 No step needs root. Install, apply and test need a single flavour and accent;

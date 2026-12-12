@@ -47,6 +47,14 @@ saturated colour becomes the **accent**, the others the closest Catppuccin hue
 image; `-m` remaps any of them, `-a icons=peach` gives the icons their own
 accent ([parts](colours.md#parts-an-accent-each)).
 
+`--method` chooses how the images are recoloured; the `theme.txt` colours stay
+mapped whatever it is. With a LUT method (`lut`, `lut-accent`, `lutgen`),
+`--text-lut` sends them through the same LUT as the images: each colour keeps
+its hue, toned down like the background, instead of becoming a Catppuccin
+colour (`-m` does not apply to them then; with `lut-accent`, the dominant hue of
+the text colours takes the accent). A TOML target of your own with text files
+and images has the same switch.
+
 GRUB only reads themes from a filesystem it can reach at boot (usually
 `/boot`): the result is installed into its themes folder ([Install](#install)).
 
