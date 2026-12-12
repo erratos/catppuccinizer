@@ -36,7 +36,7 @@ from ..core.mapping import (CLASS_ROLES, NO_ACCENT, apply_maps, choose_accent, c
                             map_colour_counts, note_accent_ignored, print_colours, same_colour)
 from ..core.naming import check_name
 from ..core.options import Option, previewing, step
-from ..core.palette import FLAVOR_TITLES, TARGETS, hex2rgb, rgb, saturated, srgb_to_oklab
+from ..core.palette import FLAVOR_TITLES, GRAY_CHROMA, TARGETS, hex2rgb, rgb, saturated, srgb_to_oklab
 from ..core.parts import check_parts, note_unused, single
 from ..core.paths import state_file
 from ..core.sources import item, link, section, theme_in, tidy
@@ -49,7 +49,6 @@ NOT_THEMES = ("hicolor",)                     # the fallback every theme inherit
 LEFT_OUT = ("icon-theme.cache", "*.rcc")      # GTK's index; Breeze's icons a second time
 SVG = (".svg", ".svgz")
 PART = "icons"
-GRAY_CHROMA = 0.04      # Oklab chroma under which a colour is a gray (--gray-chroma)
 USER_DIR = SEARCH[0]
 # Plasma's tool that sets the icon theme (plasma-workspace, not on $PATH): where Arch,
 # Fedora and Debian put it
@@ -222,7 +221,7 @@ def with_table(svgs, roots, a, rule, like, gray, lut, verbose):
     colors = map_colour_counts(counts, gray)
     if like is None:
         rule = "dominant"           # no folder icon: the most used saturated colour, as a text
-    choose_accent(colors, rule, "icons", like or ())
+    choose_accent(colors, rule, "icons", like or (), gray)
     apply_maps({"groups": {PART: {"colors": colors}}}, a.map, strict=False)
     style_accent = any(CLASS_ROLES.get(c) == "accent" for c in classes)
     hue, whose = accent_hue(colors) if lut == "lut-accent" else (None, None)
@@ -344,15 +343,7 @@ METHOD_EXPLAIN = ("auto and keys replace each colour of the SVG icons with a Cat
                   "(one table for the theme, the folder's colours to the accent, -m to change "
                   "one); lut pulls every colour towards the palette, keeping the hues apart as "
                   "they were, without the accent; lut-accent sends the folder's hue to the accent.")
-GRAY = Option("--gray-chroma", label="Gray threshold", type=float, default=GRAY_CHROMA, range=(0, 0.1),
-              scope="method", when={"method": ["auto", "keys"]},
-              help=f"a colour less colourful than this (Oklab chroma) is a gray, sent to the neutrals "
-                   f"by its lightness; 0 = only HSV grays (default: {GRAY_CHROMA:g})",
-              explain="Icon themes draw shadows and emblems in slightly bluish grays (Papirus: "
-                      "#313244, the emblems of its Catppuccin folders), colourful enough in HSV "
-                      "to go to the closest hue, blue. Under this Oklab chroma they are grays: "
-                      "they go to the neutral ramp (base … text) by their lightness. 0 keeps "
-                      "the rule of the other targets (HSV saturation under 0.25).")
+
 
 
 class IconsTarget(Target):
@@ -378,7 +369,6 @@ class IconsTarget(Target):
                    help="installed icon theme name or folder (default: the theme in use)"),
             *[o.replace(help=METHOD_HELP, choice_help=METHOD_CHOICES, explain=METHOD_EXPLAIN)
               if o.dest == "method" else o for o in recolor.method_options()],
-            GRAY,
             step("install", help=f"copy the result to {tidy(USER_DIR)}"),
             step("apply", help="install, then select it as the icon theme",
                  explain="Here: Plasma's plasma-changeicons selects it, as System Settings "

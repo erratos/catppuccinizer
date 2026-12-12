@@ -27,7 +27,7 @@
       "name": "blue-2",
       "share": 0.167,
       "source": "#1b2030",
-      "target": "blue"
+      "target": "surface0"
      },
      {
       "name": "white-2",
@@ -455,17 +455,17 @@
   "catppuccin-mocha-grub-src-mapped/background.png": "2adaeeddbfc44241",
   "catppuccin-mocha-grub-src-mapped/icons/arch.png": "8271cf6a99470cf1",
   "catppuccin-mocha-grub-src-mapped/select_c.png": "4cf45463c4861ee1",
-  "catppuccin-mocha-grub-src-mapped/theme.txt": "006eec2686d802e1",
+  "catppuccin-mocha-grub-src-mapped/theme.txt": "aea37b6ba3ee2454",
   "catppuccin-mocha-grub-src-mapped/unifont.pf2": "3b786fb2ed2c4dcc",
   "catppuccin-mocha-grub-src-mauve/background.png": "2adaeeddbfc44241",
   "catppuccin-mocha-grub-src-mauve/icons/arch.png": "8271cf6a99470cf1",
   "catppuccin-mocha-grub-src-mauve/select_c.png": "22d05a33d6bdc08f",
-  "catppuccin-mocha-grub-src-mauve/theme.txt": "be7d6d102f0100ac",
+  "catppuccin-mocha-grub-src-mauve/theme.txt": "1ccfdbc09483365d",
   "catppuccin-mocha-grub-src-mauve/unifont.pf2": "3b786fb2ed2c4dcc",
   "catppuccin-mocha-grub-src-peach/background.png": "2adaeeddbfc44241",
   "catppuccin-mocha-grub-src-peach/icons/arch.png": "8271cf6a99470cf1",
   "catppuccin-mocha-grub-src-peach/select_c.png": "820603eef864cc75",
-  "catppuccin-mocha-grub-src-peach/theme.txt": "e28fdf2108f43c67",
+  "catppuccin-mocha-grub-src-peach/theme.txt": "b142059d7170ba6b",
   "catppuccin-mocha-grub-src-peach/unifont.pf2": "3b786fb2ed2c4dcc"
  },
  "image": {

@@ -6,7 +6,8 @@ from dataclasses import dataclass
 import numpy as np
 from PIL import Image
 
-from .palette import AUTO_HUE_TARGETS, colour_name, hex2rgb, hue_dist, hue_of, rgb, rgb2hex
+from .palette import (AUTO_HUE_TARGETS, GRAY_CHROMA, chroma, colour_name, hex2rgb, hue_dist, hue_of, rgb,
+                      rgb2hex)
 
 UI_GROUP = "ui"
 
@@ -55,7 +56,8 @@ class DetectParams:
     content: distance under which a pixel is background; group / peak: share a
     colour (and a hue peak) must cover; hue_gap: degrees between two hues kept
     apart in spread-out designs; darker: count colours darker than the background
-    (distance measured both ways)."""
+    (distance measured both ways); gray_chroma: a colour less colourful than this
+    (Oklab chroma) is a gray (core.palette.is_gray)."""
     intensity: float = 0.5
     floor: float = 24
     content: float = 16
@@ -64,6 +66,7 @@ class DetectParams:
     hue_gap: float = 25
     max_colors: int = 8
     darker: bool = False
+    gray_chroma: float = GRAY_CHROMA
 
 
 DEFAULT_SEPARATION = 0.5
@@ -72,10 +75,11 @@ SEPARATION_RANGE = {"intensity": (0.8, 0.5, 0.15), "floor": (40, 24, 10), "group
                     "peak": (0.06, 0.03, 0.005), "hue_gap": (40, 25, 10), "max_colors": (4, 8, 16)}
 
 
-def detect_params(separation=DEFAULT_SEPARATION):
+def detect_params(separation=DEFAULT_SEPARATION, gray_chroma=GRAY_CHROMA):
     """--separation (0..1) -> DetectParams, each threshold interpolated between its
     values at 0, at the default (the DetectParams defaults, exactly) and at 1.
-    Above the default, colours darker than the background are counted too."""
+    Above the default, colours darker than the background are counted too.
+    gray_chroma: --gray-chroma."""
     s = min(max(float(separation), 0.0), 1.0)
     if s <= DEFAULT_SEPARATION:
         i, t = (1, 0), 1 - s / DEFAULT_SEPARATION
@@ -83,7 +87,8 @@ def detect_params(separation=DEFAULT_SEPARATION):
         i, t = (1, 2), (s - DEFAULT_SEPARATION) / (1 - DEFAULT_SEPARATION)
     vals = {k: v[i[0]] + t * (v[i[1]] - v[i[0]]) for k, v in SEPARATION_RANGE.items()}
     vals["max_colors"] = int(round(vals["max_colors"]))
-    return DetectParams(**vals, content=min(16, vals["floor"]), darker=s > DEFAULT_SEPARATION)
+    return DetectParams(**vals, content=min(16, vals["floor"]), darker=s > DEFAULT_SEPARATION,
+                        gray_chroma=float(gray_chroma))
 
 
 # ----------------------------------------------------------------- detection
@@ -153,7 +158,7 @@ def detect_group(paths, is_ui, params=DetectParams()):
             cluster_colours(-sel[dark], bg, p, colors, total=len(sel), sign=-1)
     if not colors:
         colors["white"] = {"source": "#ffffff", "share": 1.0}
-    auto_targets(colors, single_to_accent=not is_ui)
+    auto_targets(colors, single_to_accent=not is_ui, gray_chroma=p.gray_chroma)
     return {"background": rgb2hex(bg), "transparent": transparent, "colors": colors,
             "_bbox": bbox, "_size": (w, h)}
 
@@ -174,6 +179,8 @@ def cluster_colours(sel, bg, p, colors, total, sign=1):
 
     clusters = []
     gray = sat < 0.25
+    if p.gray_chroma > 0:                        # the hue of a slate: a gray too
+        gray |= chroma(c * 255) < p.gray_chroma
     if share(gray) > p.group:
         clusters.append(gray)
     col = ~gray
@@ -219,8 +226,9 @@ def cluster_colours(sel, bg, p, colors, total, sign=1):
     return colors
 
 
-def auto_targets(colors, single_to_accent=True):
-    """One colour -> accent (text for UI); else grays -> text, hues -> closest hue."""
+def auto_targets(colors, single_to_accent=True, gray_chroma=GRAY_CHROMA):
+    """One colour -> accent (text for UI); else grays (HSV saturation under 0.25, or
+    Oklab chroma under gray_chroma) -> text, hues -> closest hue."""
     if len(colors) == 1:
         next(iter(colors.values()))["target"] = "accent" if single_to_accent else "text"
         return
@@ -229,7 +237,7 @@ def auto_targets(colors, single_to_accent=True):
     for name, c in colors.items():
         src = hex2rgb(c["source"])
         _, s, v = colorsys.rgb_to_hsv(*(src / 255))
-        if s < 0.25:
+        if s < 0.25 or float(chroma(src)) < gray_chroma:
             c["target"] = "text" if v > 0.7 else "overlay2"
         else:
             pairs += [(hue_dist(hue_of(src), h), name, t) for t, h in ref.items()]

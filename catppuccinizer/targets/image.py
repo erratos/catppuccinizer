@@ -170,7 +170,7 @@ def vector_plan(path, a):
     --method, its colours mapped, whether it uses the accent, the hue that goes to
     the accent with lut-accent: its dominant one)."""
     colors = text_colours([path], a.map, strict=a.strict_map, group="svg",
-                          rule=getattr(a, "accent_rule", "theme"))
+                          rule=getattr(a, "accent_rule", "theme"), gray_chroma=a.gray_chroma)
     method = a.method if a.method in recolor.LUT_METHODS else "vector"
     if method == "vector":
         return method, colors, uses_accent(colors) or style_accent(scheme_classes([path])), None

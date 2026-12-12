@@ -66,9 +66,10 @@ tests/
 
 | Function | Purpose |
 |---|---|
-| `detect.detect_group(paths, is_ui, params)` / `detect.detect_params(separation)` | detect the background and source colours of images, with automatic targets; the thresholds (`DetectParams`) from `--separation` (the default gives the default thresholds) |
+| `detect.detect_group(paths, is_ui, params)` / `detect.detect_params(separation, gray_chroma)` | detect the background and source colours of images, with automatic targets; the thresholds (`DetectParams`) from `--separation` (the default gives the default thresholds) and `--gray-chroma` |
 | `mapping.apply_maps(cfg, maps, strict)` | apply `-m NAME=TARGET` to `{"groups": {name: group}}` |
-| `mapping.map_colour_counts(counts, gray_chroma)` | map a `{#hex: count}` list (QML, SVG, CSS…) to Catppuccin roles; `gray_chroma`: an Oklab chroma under which a colour is a gray too (icon themes) |
+| `mapping.map_colour_counts(counts, gray_chroma)` | map a `{#hex: count}` list (QML, SVG, CSS…) to Catppuccin roles; `gray_chroma`: an Oklab chroma under which a colour is a gray too (`--gray-chroma`, `palette.is_gray`) |
+| `palette.is_gray(rgb, gray_chroma)` / `saturated(hx, gray_chroma)` / `GRAY_CHROMA` | the one rule of grays: HSV saturation under 0.25, near black, or Oklab chroma under `gray_chroma` (0.04); the text colours, the detection of the keys method (`DetectParams.gray_chroma`, `auto_targets`) and the accent rules use it |
 | `mapping.colour_target(hx, gray_chroma)` / `RuleLookup(flavor, accent, gray_chroma, targets)` | the target of a colour taken alone (map_colour_counts' rule, but the accent); `{#src: #new}` by it, each colour worked out when first asked for, `targets` winning (an icon theme without a table: `folder.Texts.rule`) |
 | `mapping.choose_accent(colors, rule, kind, like)` | `--accent-rule` on automatically mapped colours (`kind` "image", "text" or "icons"), before `-m`: which one goes to `accent`; `like`, the text colours that go to it (rule `theme`: an image colour `same_colour` as one goes to it too), the folder colours of an icon theme, a table `{#source: target}` an image colour takes the target of, or a function `#source -> target` every colour takes (icon themes) |
 | `mapping.accent_choice(report)` | whether the rules give different results for a `--colours` report (an image of several colours, a text of several saturated ones; not Plymouth's UI group) |
@@ -456,10 +457,13 @@ writing of one result:
   result under its own name, with the links pointing to it and one colour table
   for both. `Inherits=` keeps its original value (breeze-dark, hicolor: icons
   missing from the theme come from there, not recoloured).
-- **Grays and methods**: a colour under an Oklab chroma of 0.04 is a gray for
-  icon themes (`map_colour_counts(counts, gray_chroma)`, `--gray-chroma`): the
-  HSV rule (saturation 0.25) sent Papirus' bluish emblem grays (`#313244`,
-  HSV 0.28, 6 104 uses each) to blue. `--method lut / lut-accent / lutgen`
+- **Grays and methods**: a colour under an Oklab chroma of 0.04 is a gray
+  (`palette.is_gray`, `--gray-chroma`, common to the targets that map colours):
+  the HSV rule alone (saturation 0.25) sent Papirus' bluish emblem grays
+  (`#313244`, HSV 0.28, 6 104 uses each) to blue. Measured on the other targets:
+  no change on 3 splash screens and 14 Plymouth themes, 1 wallpaper of 60
+  (a slate `#4c5067` to `overlay2` instead of `blue`), and the slate menu
+  background of the GRUB test theme (`#1b2030`) to `surface0`. `--method lut / lut-accent / lutgen`
   sends the SVG colours through the LUT too (`folder.Texts.lut`,
   `recolor.LutLookup`: a colour's new value worked out when first met),
   Plasma's style included; lut-accent's hue is the folder's, else the theme's

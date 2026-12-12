@@ -34,10 +34,11 @@ Papirus-Dark (/usr/share/icons/Papirus-Dark)
 
 The rule is that of text colours: grays go to the neutral ramp
 (`base` … `text`, by lightness), the other colours to the closest Catppuccin
-hue. A gray here is also a colour of an Oklab chroma under `--gray-chroma`
-(0.04 by default): icon themes draw shadows and emblems in slightly bluish grays
-(Papirus: `#313244`, the emblems of its Catppuccin folders) that the HSV rule of
-the other targets takes for blue; `--gray-chroma 0` keeps that rule. **The accent** is the colour of the theme's folder icon (`places/folder.svg`,
+hue. A gray is also a colour of an Oklab chroma under `--gray-chroma` (0.04
+by default, as for every target: [what is a gray](colours.md#what-is-a-gray)):
+icon themes draw shadows and emblems in slightly bluish grays (Papirus:
+`#313244`, the emblems of its Catppuccin folders) that the HSV saturation alone
+takes for blue; `--gray-chroma 0` keeps that rule. **The accent** is the colour of the theme's folder icon (`places/folder.svg`,
 its link followed: in Papirus, the folder colour chosen with `papirus-folders`):
 exactly its colours, each one as a shade of the accent, lighter or darker as it
 was, so the back, the front and the emblem of a folder stay apart. A theme

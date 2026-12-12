@@ -52,6 +52,7 @@ import argparse
 from pathlib import Path
 
 from .naming import suffix_type
+from .palette import GRAY_CHROMA
 
 ACCENT_RULES = ("theme", "dominant", "single")      # --accent-rule (core.mapping.choose_accent)
 
@@ -384,6 +385,17 @@ COMMON = [
                    "a theme that has several (ui.white), or a '#rrggbb' value; TARGET is a "
                    "Catppuccin colour (text, surface1, peach…) or 'accent'. Only the keys "
                    "method has source colours: a LUT has nothing to remap."),
+    Option("--gray-chroma", label="Gray threshold", type=float, default=GRAY_CHROMA, range=(0, 0.1),
+           scope="common", when={"analysis.remappable": [True]}, level="tune",
+           help="a colour less colourful than this (Oklab chroma) is a gray, sent to the neutral "
+                f"ramp; 0 = only the grays of HSV saturation under 0.25 (default: {GRAY_CHROMA:g})",
+           explain="Themes draw backgrounds, shadows and emblems in slightly bluish grays "
+                   "(slates such as #313244 or #1b2030), colourful enough by their HSV "
+                   "saturation to go to the closest hue, blue. Under this Oklab chroma they "
+                   "are grays: they go to the neutral ramp (base … text) like the others. "
+                   "Raise it to send more of these tinted grays to the neutrals, lower it "
+                   "(0 at least) to keep their hue. Only the keys method and the colours "
+                   "written in text files have source colours: a LUT has none."),
     Option("--preview", label="Preview image", switch=True, scope="common", stage="preview",
            help="only render one before/after image per source, for the first flavour and "
                 "accent, into <out>/previews/",

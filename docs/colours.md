@@ -203,6 +203,18 @@ each hue to the closest Catppuccin colour, and a design made of a single
 colour goes to `accent` (see [which colour goes to the accent](#which-colour-goes-to-the-accent)). Anti-aliasing, glow, shading and transparency are
 preserved.
 
+### What is a gray
+
+A colour is a gray when its HSV saturation is under 0.25, when it is near
+black, or when its Oklab chroma is under `--gray-chroma` (0.04 by default). The
+last one catches the slightly bluish grays themes draw backgrounds, shadows and
+emblems in (slates such as `#313244` or `#1b2030`): colourful enough in HSV to
+go to blue, they go to the neutrals instead. It works the same for every target
+that maps colours: the keys method of images, animations and Plymouth, the
+colours written in text files (QML, SVG, `theme.txt`) and icon themes. Raise it
+to send more tinted grays to the neutrals; `--gray-chroma 0` keeps their hue. A
+LUT has no source colours: it does not apply there.
+
 ## Separating colours
 
 An element that has no source colour of its own is rebuilt from its

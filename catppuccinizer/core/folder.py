@@ -33,7 +33,7 @@ from .mapping import (NO_ACCENT, apply_maps, background_of, choose_accent, colou
                       uses_accent)
 from .options import Option
 from .parts import accent_sets
-from .palette import hex2rgb
+from .palette import GRAY_CHROMA, hex2rgb
 from .system import source_file
 
 KINDS = ("text", "image", "animation")
@@ -164,12 +164,12 @@ def analyse(root, parts, a, verbose=True):
             texts[part.name].append(f)
         else:
             pictures.append((f, part.name))
-    rule = getattr(a, "accent_rule", "theme")
+    rule, gray = getattr(a, "accent_rule", "theme"), getattr(a, "gray_chroma", GRAY_CHROMA)
     lut = a.method if getattr(a, "text_lut", False) and getattr(a, "method", None) in recolor.LUT_METHODS else None
     for p in parts:
         if p.kind == "text":
             colors = text_colours(texts[p.name], a.map, strict=False, group=p.name, syntax=p.syntax,
-                                  rule=rule)
+                                  rule=rule, gray_chroma=gray)
             hue = None
             if lut == "lut-accent" and colors:
                 cs = list(colors.values())
@@ -213,8 +213,9 @@ def picture(f, part, a, name=None, verbose=True, like=()):
     theme: mapping.choose_accent)."""
     if is_animated(f):
         n, durations, loop = anim_info(f)
-        grp = detect_group(anim_sample(f, n), is_ui=False, params=detect_params(a.separation))
-        choose_accent(grp["colors"], getattr(a, "accent_rule", "theme"), "image", like)
+        gray = getattr(a, "gray_chroma", GRAY_CHROMA)
+        grp = detect_group(anim_sample(f, n), is_ui=False, params=detect_params(a.separation, gray))
+        choose_accent(grp["colors"], getattr(a, "accent_rule", "theme"), "image", like, gray)
         apply_maps({"groups": {"image": grp}}, a.map, strict=False)
         pic, what = Picture(part, "anim", grp, (n, durations, loop)), f"{n} frames"
     else:

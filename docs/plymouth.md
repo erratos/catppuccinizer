@@ -279,6 +279,7 @@ the whole boot waits for it. `default` removes the drop-in.
 | `-a, --accent` | `all` | accent(s) for colours mapped to `accent`, or `all`; `GROUP=ACCENT` / `bar=ACCENT` for one [part](colours.md#parts-an-accent-each) (the progress bar: `-status` variants, two-step bar) |
 | `--accent-rule` | `theme` | which colour goes to the accent: `theme`, `dominant` (also the main colour of a group of several) or `single` ([details](colours.md#which-colour-goes-to-the-accent)); never the UI group |
 | `-m, --map` | | `[GROUP.]NAME=TARGET …` overrides for this run |
+| `--gray-chroma` | `0.04` | Oklab chroma under which a colour is a gray ([what is a gray](colours.md#what-is-a-gray)); 0 = only HSV grays |
 | `-s, --suffix` | | extra suffix for the theme names |
 | `--no-status` | | skip the `-status` variants |
 | `--separation` | `0.5` | 0 = merge close colours, 1 = keep faint (and darker) ones apart |

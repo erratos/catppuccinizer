@@ -8,8 +8,8 @@ import numpy as np
 
 from .detect import UI_GROUP
 from .formats import collect_text_colours
-from .palette import (AUTO_HUE_TARGETS, TARGETS, colour_name, hex2rgb, hue_dist, hue_of, rgb,
-                      oklab_to_srgb, rgb2hex, saturated, srgb_to_oklab)
+from .palette import (AUTO_HUE_TARGETS, GRAY_CHROMA, TARGETS, colour_name, hex2rgb, hue_dist, hue_of,
+                      is_gray, oklab_to_srgb, rgb, rgb2hex, saturated, srgb_to_oklab)
 
 # neutral roles from background to foreground
 RAMP = ["base", "surface0", "surface1", "surface2", "overlay0", "overlay1", "overlay2",
@@ -50,14 +50,13 @@ def apply_maps(cfg, maps, strict=True):
                              f"(have: {', '.join(have)}; or use a #rrggbb source)")
 
 
-def map_colour_counts(counts, gray_chroma=0):
+def map_colour_counts(counts, gray_chroma=GRAY_CHROMA):
     """{hex: count} -> {name: {source, target, count}}.
 
     Grays go to the neutral ramp by lightness (very dark -> base, near white ->
     text), the most used saturated colour becomes the accent, the other
     saturated colours the closest Catppuccin hue. gray_chroma: a colour of a lower
-    Oklab chroma is a gray too, however saturated in HSV (the bluish slates of an
-    icon theme: #313244 has an HSV saturation of 0.28)."""
+    Oklab chroma is a gray too, however saturated in HSV (core.palette.is_gray)."""
     colors, saturated = {}, []
     for hx, n in Counter(counts).most_common():
         c = hex2rgb(hx)
@@ -75,16 +74,14 @@ def map_colour_counts(counts, gray_chroma=0):
     return colors
 
 
-def colour_target(hx, gray_chroma=0):
+def colour_target(hx, gray_chroma=GRAY_CHROMA):
     """The target of a '#rrggbb' colour taken alone (map_colour_counts' rule, but the
     accent): a gray to the neutral ramp by its lightness (very dark, <= 0.2 Oklab
     lightness -> base, near white, >= 0.95 -> text), another colour to the closest
     Catppuccin hue. gray_chroma: see map_colour_counts."""
     c = hex2rgb(hx)
-    _, s, v = colorsys.rgb_to_hsv(*(c / 255))
-    lab = srgb_to_oklab(c)
-    if s < 0.25 or v < 0.15 or float(np.hypot(lab[1], lab[2])) < gray_chroma:
-        L = float(np.clip((lab[0] - 0.2) / 0.75, 0, 1))
+    if is_gray(c, gray_chroma):
+        L = float(np.clip((srgb_to_oklab(c)[0] - 0.2) / 0.75, 0, 1))
         return RAMP[int(round(L * (len(RAMP) - 1)))]
     return nearest_hue(hx)
 
@@ -95,7 +92,7 @@ class RuleLookup(dict):
     of them all. targets: {#src: target, or (target, shade)} that win (the folder's
     colours to the accent, with their shade: text_lookup; -m)."""
 
-    def __init__(self, flavor, accent, gray_chroma=0, targets=None):
+    def __init__(self, flavor, accent, gray_chroma=GRAY_CHROMA, targets=None):
         super().__init__()
         self.flavor, self.accent, self.gray_chroma = flavor, accent, gray_chroma
         self.targets = targets or {}
@@ -141,7 +138,7 @@ def same_colour(a, b):
     return float(np.linalg.norm(srgb_to_oklab(hex2rgb(a)) - srgb_to_oklab(hex2rgb(b)))) < SAME_COLOUR
 
 
-def choose_accent(colors, rule, kind, like=()):
+def choose_accent(colors, rule, kind, like=(), gray_chroma=GRAY_CHROMA):
     """Which colour of colors goes to the accent, by --accent-rule. colors is mapped
     already by its kind's own rule: "text" (map_colour_counts) sends its most used
     saturated colour, "image" (core.detect.auto_targets: the colours of an image
@@ -182,7 +179,7 @@ def choose_accent(colors, rule, kind, like=()):
                 if any(same_colour(c["source"], x) for x in like):
                     c["target"] = "accent"
     else:
-        sat = sorted((c for c in colors.values() if saturated(c["source"])),
+        sat = sorted((c for c in colors.values() if saturated(c["source"], gray_chroma)),
                      key=lambda c: -c.get("share", c.get("count", 0)))
         if rule == "dominant" and kind == "image" and len(colors) > 1 and sat:
             sat[0]["target"] = "accent"
@@ -261,13 +258,14 @@ def resolve_target(flavor, accent, target):
     return rgb(flavor, accent if target == "accent" else target)
 
 
-def text_colours(files, maps, strict=True, group="text", syntax=None, rule="theme"):
+def text_colours(files, maps, strict=True, group="text", syntax=None, rule="theme",
+                 gray_chroma=GRAY_CHROMA):
     """The colours written in text files (QML, SVG, theme files: core.formats), mapped
     to Catppuccin roles (map_colour_counts, then choose_accent by rule), after -m.
     group: its name for -m GROUP.NAME; syntax: how they are written (None: from
-    each file's extension)."""
-    colors = map_colour_counts(collect_text_colours(files, syntax))
-    choose_accent(colors, rule, "text")
+    each file's extension); gray_chroma: core.palette.is_gray."""
+    colors = map_colour_counts(collect_text_colours(files, syntax), gray_chroma)
+    choose_accent(colors, rule, "text", gray_chroma=gray_chroma)
     cfg = {"groups": {group: {"colors": colors}}}
     apply_maps(cfg, maps, strict=strict)
     return cfg["groups"][group]["colors"]

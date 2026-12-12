@@ -355,10 +355,29 @@ class Methods(unittest.TestCase):
         slate = {"#313244": 5, "#5294e2": 3}               # HSV saturation 0.28, Oklab chroma 0.03
         def target(colors, hx):
             return next(c for c in colors.values() if c["source"] == hx)["target"]
-        self.assertNotIn(target(map_colour_counts(slate), "#313244"), RAMP)    # a colour for HSV
-        colors = map_colour_counts(slate, icons.GRAY_CHROMA)
+        self.assertNotIn(target(map_colour_counts(slate, 0), "#313244"), RAMP)  # a colour for HSV
+        colors = map_colour_counts(slate)                   # --gray-chroma 0.04 by default
         self.assertIn(target(colors, "#313244"), RAMP)
         self.assertNotIn(target(colors, "#5294e2"), RAMP)
+
+    def test_gray_chroma_detection(self):
+        """The keys method's detection follows --gray-chroma too, and every target that
+        maps colours has the option (a LUT has none to map)."""
+        from catppuccinizer.core.detect import detect_group, detect_params
+        from catppuccinizer.core.palette import GRAY_CHROMA
+        from catppuccinizer.core.target import discover
+        im = Image.new("RGB", (96, 64), (0, 0, 0))            # the border: the background
+        im.paste((0x4c, 0x50, 0x67), (8, 8, 44, 56))          # a slate: HSV saturation 0.27
+        im.paste((0x30, 0x80, 0x50), (52, 8, 88, 56))         # no brighter: both are sampled
+        def targets(gray):
+            grp = detect_group([im], False, detect_params(gray_chroma=gray))
+            return {c["source"]: c["target"] for c in grp["colors"].values()}
+        self.assertEqual(targets(0)["#4c5067"], "blue")
+        self.assertEqual(targets(GRAY_CHROMA)["#4c5067"], "overlay2")
+        targets = discover()
+        for name in ("image", "plymouth", "ksplash", "limine", "grub", "icons", "lut"):
+            has = any(o.dest == "gray_chroma" for o in targets[name].all_options())
+            self.assertEqual(has, name != "lut", name)
 
     def test_lut_lookup(self):
         cube = recolor.lut_for("lut", "mocha", args())

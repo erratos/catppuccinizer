@@ -51,11 +51,28 @@ def hue_of(c):
     return colorsys.rgb_to_hsv(r, g, b)[0] * 360
 
 
-def saturated(hx):
-    """Whether a '#rrggbb' colour has a hue of its own: not a gray, not near black.
-    The accent rules (core.mapping.choose_accent) choose among these."""
-    _, s, v = colorsys.rgb_to_hsv(*(hex2rgb(hx) / 255).tolist())
-    return s >= 0.25 and v >= 0.15
+# Oklab chroma under which a colour is a gray, however saturated in HSV (--gray-chroma):
+# the bluish slates of themes (#313244 has an HSV saturation of 0.28)
+GRAY_CHROMA = 0.04
+
+
+def chroma(c):
+    """Oklab chroma of sRGB colours (..., 3), 0..255."""
+    lab = srgb_to_oklab(np.clip(c, 0, 255))
+    return np.hypot(lab[..., 1], lab[..., 2])
+
+
+def is_gray(c, gray_chroma=GRAY_CHROMA):
+    """Whether an sRGB colour (0..255) is a gray: HSV saturation under 0.25, near black,
+    or an Oklab chroma under gray_chroma."""
+    _, s, v = colorsys.rgb_to_hsv(*(np.asarray(c, float) / 255).tolist())
+    return s < 0.25 or v < 0.15 or float(chroma(c)) < gray_chroma
+
+
+def saturated(hx, gray_chroma=GRAY_CHROMA):
+    """Whether a '#rrggbb' colour has a hue of its own: not a gray (is_gray). The
+    accent rules (core.mapping.choose_accent) choose among these."""
+    return not is_gray(hex2rgb(hx), gray_chroma)
 
 
 def hue_dist(a, b):

@@ -27,7 +27,7 @@ from .detect import DEFAULT_SEPARATION, detect_group, detect_params, load_rgba, 
 from .formats import anim_frames, anim_sample, frame_count, is_animated, save_animation
 from .mapping import NO_ACCENT, apply_maps, print_colours, uses_accent
 from .options import Option
-from .palette import ACCENTS, PALETTES, hex2rgb, oklab_to_srgb, rgb, srgb_to_oklab
+from .palette import ACCENTS, GRAY_CHROMA, PALETTES, hex2rgb, oklab_to_srgb, rgb, srgb_to_oklab
 
 FIT_THRESHOLD = 6.0          # auto: mean error (0..255) on content pixels under which "keys" is chosen (--auto-fit)
 CHROMA_REF = 0.10            # lut: Oklab chroma at which a colour fully takes its accent (--chroma)
@@ -370,13 +370,13 @@ def analysed_images(path):
     return [open_image(path)]
 
 
-def analyse(ims, separation=DEFAULT_SEPARATION):
+def analyse(ims, separation=DEFAULT_SEPARATION, gray_chroma=GRAY_CHROMA):
     """Detect source colours; return them with the reconstruction error on the
     content pixels and the share of the image covered by the plain background.
     ims: decoded images (analysed_images), not paths: the analysis reads them
     once; the frames of an animation are analysed together (one set of colours),
     their error, background share and sharpness averaged."""
-    grp = detect_group(ims, is_ui=False, params=detect_params(separation))
+    grp = detect_group(ims, is_ui=False, params=detect_params(separation, gray_chroma))
     fits = [fit_error(im, grp) for im in ims]
     err = sum(f[0] for f in fits) / len(fits)
     bg_share = sum(f[1] for f in fits) / len(fits)
@@ -553,9 +553,10 @@ def plan(path, a, verbose=True, memo=None, like=()):
     memo = {} if memo is None else memo
     grp, err, bg_share, sharp = None, None, None, None
     if a.method in ("auto", "keys"):
-        key = ("analyse", a.separation)
+        gray = getattr(a, "gray_chroma", GRAY_CHROMA)
+        key = ("analyse", a.separation, gray)
         if key not in memo:
-            memo[key] = analyse(analysed_images(path), a.separation)
+            memo[key] = analyse(analysed_images(path), a.separation, gray)
         grp, err, bg_share, sharp = memo[key]
         grp = copy.deepcopy(grp)            # -m changes it
     method = a.method
@@ -563,7 +564,8 @@ def plan(path, a, verbose=True, memo=None, like=()):
         flat = err < a.auto_fit and bg_share >= MIN_BG_SHARE and sharp >= MIN_SHARPNESS
         method = "keys" if flat else "lut"
     if method == "keys":
-        mapping.choose_accent(grp["colors"], getattr(a, "accent_rule", "theme"), "image", like)
+        mapping.choose_accent(grp["colors"], getattr(a, "accent_rule", "theme"), "image", like,
+                              getattr(a, "gray_chroma", GRAY_CHROMA))
         cfg = {"groups": {"image": grp}}
         apply_maps(cfg, a.map, strict=getattr(a, "strict_map", True))
     elif method == "lut-accent":

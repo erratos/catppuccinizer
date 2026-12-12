@@ -186,6 +186,7 @@ near its own, without the accent (`lut-accent`: the SVG's dominant hue takes it)
 | `-a` | `all` | accent(s) for colours mapped to `accent` (keys, lut-accent), or `all`; `NAME=ACCENT` for one image (`-a mauve logo=peach`) |
 | `--accent-rule` | `theme` | which colour goes to the accent: `theme`, `dominant` (also the main colour of an image of several) or `single` ([details](colours.md#which-colour-goes-to-the-accent)) |
 | `-m, --map` | | `NAME=TARGET …` overrides (keys, SVG) |
+| `--gray-chroma` | `0.04` | keys, SVG: Oklab chroma under which a colour is a gray, sent to the neutrals ([what is a gray](colours.md#what-is-a-gray)); 0 = only HSV grays |
 | `--preview` | | only render before/after images in `<out>/previews/`, first flavour and accent (`keys`: and the separation panel) |
 | `--list` | | list the wallpapers of `/usr/share/wallpapers`, `/usr/share/backgrounds`, `~/.local/share/wallpapers`, then wallpaper sites to download more from (Wallhaven, KDE Store, Unsplash; the GUI searches the first two itself) |
 | `--names` | | only list the files and folders the build would write (existing ones marked); `--json` for JSON |
