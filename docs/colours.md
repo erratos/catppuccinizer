@@ -127,7 +127,7 @@ effect:
 | `limine` | menu: fixed colours; wallpaper: `auto`, like `image` | | always, for the menu (branding and highlighted help); the wallpaper as for `image` | wallpaper, with `keys` |
 | `ksplash` | QML / SVG colours replaced; images `auto`, like `image`; animations `keys` | | when a QML / SVG colour or an image recoloured with `keys` goes to `accent` | everywhere, except images recoloured with a LUT |
 | `grub` | `theme.txt` colours replaced; images `auto`, like `image` | | when a `theme.txt` colour or an image recoloured with `keys` goes to `accent` | everywhere, except images recoloured with a LUT |
-| `icons` | SVG colours replaced, one table for the theme; PNG `auto`, like `image` | | when the theme has a folder icon of its own colours (they go to the accent), or a colour-scheme style with `Highlight` / `Accent` | everywhere, except PNG recoloured with a LUT |
+| `icons` | `auto`: SVG colours replaced, one table for the theme; PNG like `image`. `lut`, `lut-accent`, `lutgen`: the SVG through the LUT too | | table: when the theme has a folder icon of its own colours (they go to the accent), or a colour-scheme style with `Highlight` / `Accent`; `lut-accent`: the folder's hue | with the table, except PNG recoloured with a LUT |
 | `lut` | `lut` (or `lutgen`; `keys`, `lut-accent` are refused) | it writes the LUT itself, without an image to find a dominant hue in | never | never |
 
 When the accent is not used, a single result is written per flavour (no

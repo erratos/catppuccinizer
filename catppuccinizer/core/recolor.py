@@ -430,13 +430,19 @@ def dominant_hue(ims):
         im = im.convert("RGB")
         im.thumbnail((256, 256))
         small.append(np.asarray(im, np.float32).reshape(-1, 3))
-    lab = srgb_to_oklab(np.concatenate(small))
+    return peak_hue(np.concatenate(small))
+
+
+def peak_hue(rgb_, weights=None):
+    """dominant_hue of (N, 3) RGB colours, each counted weights times (default once)."""
+    lab = srgb_to_oklab(np.asarray(rgb_, np.float32))
+    weights = np.ones(len(lab)) if weights is None else np.asarray(weights, np.float64)
     chroma = np.hypot(lab[:, 1], lab[:, 2])
     on = chroma > 0.04
-    if on.mean() < 0.02:
+    if weights[on].sum() < 0.02 * weights.sum():
         return None
     hue = np.degrees(np.arctan2(lab[on, 2], lab[on, 1])) % 360
-    hist, _ = np.histogram(hue, bins=72, range=(0, 360), weights=chroma[on])
+    hist, _ = np.histogram(hue, bins=72, range=(0, 360), weights=chroma[on] * weights[on])
     smooth = sum(np.roll(hist, k) * w for k, w in zip(range(-2, 3), (1, 2, 3, 2, 1)))
     return int(smooth.argmax()) * 5 + 2.5
 
@@ -502,6 +508,30 @@ def lut_for(method, flavor, a, n=33, accent=None, hue=None):
     if method != "lut-accent":
         accent, hue = None, None
     return build_lut(flavor, a.smooth, a.keep_lum, n, accent, hue, a.chroma, a.dark_fade)
+
+
+class LutLookup(dict):
+    """{#src: #new} of written colours (core.formats.recolour_text) through a LUT cube,
+    each worked out when first asked for: a text recoloured by a LUT method."""
+
+    def __init__(self, cube, sources=()):
+        super().__init__()
+        self.cube = cube
+        sources = list(sources)
+        if sources:
+            arr = np.array([hex2rgb(h) for h in sources], np.float32)
+            self.update(zip(sources, self._through(arr)))
+
+    def _through(self, arr):
+        out = np.clip(apply_lut(arr.reshape(-1, 1, 3), self.cube) + 0.5, 0, 255).reshape(-1, 3)
+        return ["#%02x%02x%02x" % tuple(int(v) for v in c) for c in out]
+
+    def __missing__(self, hx):
+        self[hx] = self._through(np.array([hex2rgb(hx)], np.float32))[0]
+        return self[hx]
+
+    def get(self, hx, default=None):
+        return self[hx]
 
 
 def recolor_lut(path, cube):

@@ -26,15 +26,16 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+import numpy as np
 from PIL import Image
 
 from ..core import folder, naming, recolor
 from ..core.formats import RASTER, collect_icon_colours, collect_text_colours, read_text, recolour_text
-from ..core.mapping import (CLASS_ROLES, apply_maps, choose_accent, map_colour_counts, note_accent_ignored,
-                            print_colours, scheme_lookup, text_lookup)
+from ..core.mapping import (CLASS_ROLES, NO_ACCENT, apply_maps, choose_accent, map_colour_counts, note_accent_ignored,
+                            print_colours)
 from ..core.naming import check_name
 from ..core.options import Option, previewing, step
-from ..core.palette import FLAVOR_TITLES, rgb, saturated
+from ..core.palette import FLAVOR_TITLES, hex2rgb, rgb, saturated, srgb_to_oklab
 from ..core.parts import check_parts, note_unused, single
 from ..core.paths import state_file
 from ..core.sources import item, link, section, theme_in, tidy
@@ -47,6 +48,7 @@ NOT_THEMES = ("hicolor",)                     # the fallback every theme inherit
 LEFT_OUT = ("icon-theme.cache", "*.rcc")      # GTK's index; Breeze's icons a second time
 SVG = (".svg", ".svgz")
 PART = "icons"
+GRAY_CHROMA = 0.04      # Oklab chroma under which a colour is a gray (--gray-chroma)
 USER_DIR = SEARCH[0]
 # Plasma's tool that sets the icon theme (plasma-workspace, not on $PATH): where Arch,
 # Fedora and Debian put it
@@ -146,6 +148,22 @@ def folder_icon(roots):
     return best
 
 
+def accent_hue(colors):
+    """--method lut-accent: (the Oklab hue in degrees that goes to the accent, whose
+    hue it is), or (None, None). The hue of the most used colour of the table that goes
+    to the accent (the folder's), else the theme's dominant hue (Breeze: its folder
+    takes the accent through Plasma's style, not a colour of its own; its blues are
+    many close shades, each less used than its red)."""
+    main = max((c for c in colors.values() if c["target"] == "accent"),
+               key=lambda c: c.get("count", 0), default=None)
+    if main is not None:
+        lab = srgb_to_oklab(hex2rgb(main["source"]))
+        return float(np.degrees(np.arctan2(lab[2], lab[1])) % 360), "the folder's"
+    cs = list(colors.values())
+    hue = recolor.peak_hue([hex2rgb(c["source"]) for c in cs], [c.get("count", 1) for c in cs]) if cs else None
+    return (hue, "the dominant one") if hue is not None else (None, None)
+
+
 def folder_colours(roots):
     """The saturated colours of the folder icon: they go to the accent (--accent-rule
     theme); None when the theme has no folder icon (it takes it from a theme it
@@ -174,7 +192,7 @@ def analyse(root, a, verbose=True):
                 pics.append(f)
     counts, classes, unread = collect_icon_colours(svgs)
     svgs = [f for f in svgs if f not in set(unread)]
-    colors = map_colour_counts(counts)
+    colors = map_colour_counts(counts, getattr(a, "gray_chroma", GRAY_CHROMA))
     rule, like = getattr(a, "accent_rule", "theme"), folder_colours(roots)
     if like is None:
         rule = "dominant"           # no folder icon: the most used saturated colour, as a text
@@ -182,14 +200,23 @@ def analyse(root, a, verbose=True):
     a.strict_map = False                          # a name of -m may be in the PNG only
     apply_maps({"groups": {PART: {"colors": colors}}}, a.map, strict=False)
     style_accent = any(CLASS_ROLES.get(c) == "accent" for c in classes)
+    lut = a.method if a.method in recolor.LUT_METHODS else None
+    hue, whose = accent_hue(colors) if lut == "lut-accent" else (None, None)
     fold = folder.Folder(root)
-    fold.texts[PART] = folder.Texts("SVG icons", "icon", svgs, colors, style_accent)
+    fold.texts[PART] = folder.Texts("SVG icons", "icon", svgs, colors, style_accent, lut, hue)
     if verbose:
         print(f"  {len(svgs)} SVG icons, {len(colors)} colours"
               + (f"; Plasma's colour-scheme style ({', '.join(sorted(classes))})" if classes else ""))
-        print_colours(dict(list(colors.items())[:12]))
-        if len(colors) > 12:
-            print(f"    … {len(colors) - 12} more (--colours lists the {SHOWN} most used)")
+        if lut:
+            print(f"  every colour through the {lut} method"
+                  + (f", the hues around {hue:.0f}° ({whose}) to the accent" if hue is not None
+                     else " (no accent)"))
+            if a.map:
+                print(f"  note: --map is ignored by the {lut} method (SVG icons)")
+        else:
+            print_colours(dict(list(colors.items())[:12]))
+            if len(colors) > 12:
+                print(f"    … {len(colors) - 12} more (--colours lists the {SHOWN} most used)")
     table = {c["source"]: c["target"] for c in colors.values()}
     for f in pics:
         fold.pictures[f] = folder.picture(f, PART, a, name_in(f, roots), verbose, like=table)
@@ -209,6 +236,36 @@ SAMPLES = ["folder", "user-home", "folder-download", "user-trash", "firefox", "o
            "system-file-manager", "utilities-terminal", "org.kde.konsole", "preferences-system",
            "systemsettings", "accessories-text-editor", "multimedia-video-player", "vlc",
            "internet-mail", "edit-copy", "go-next", "document-save", "dialog-ok", "edit-delete"]
+
+
+METHOD_HELP = ("auto, keys = each colour of the SVG to a Catppuccin colour (one table for the "
+               "theme, the folder's colours to the accent), PNG auto or keys; lut = every colour "
+               "pulled towards the palette, no accent; lut-accent = lut, the folder's hue to the "
+               "accent; lutgen = lut made by lutgen (default: auto)")
+METHOD_CHOICES = {
+    "auto": ("table, PNG per image", "SVG icons: each colour to a Catppuccin colour, one table for "
+             "the whole theme, the folder's colours to the accent; -m works with it. PNG icons: "
+             "keys or lut, image by image, as for images."),
+    "keys": ("table, PNG keys", "As auto, PNG icons with keys whatever they look like."),
+    "lut": ("palette, no accent", "Every colour, SVG and PNG, pulled towards the palette through "
+            "the colour table of photos: each hue stays near its own, toned down; the accent "
+            "and -m have no effect, one result per flavour."),
+    "lut-accent": ("palette + accent", "As lut, except that the hues around the folder's (or the "
+                   "theme's dominant hue) go to the accent: one result per accent."),
+    "lutgen": ("external tool", "As lut, with a table made by the external lutgen tool.")}
+METHOD_EXPLAIN = ("auto and keys replace each colour of the SVG icons with a Catppuccin colour "
+                  "(one table for the theme, the folder's colours to the accent, -m to change "
+                  "one); lut pulls every colour towards the palette, keeping the hues apart as "
+                  "they were, without the accent; lut-accent sends the folder's hue to the accent.")
+GRAY = Option("--gray-chroma", label="Gray threshold", type=float, default=GRAY_CHROMA, range=(0, 0.1),
+              scope="method", when={"method": ["auto", "keys"]},
+              help=f"a colour less colourful than this (Oklab chroma) is a gray, sent to the neutrals "
+                   f"by its lightness; 0 = only HSV grays (default: {GRAY_CHROMA:g})",
+              explain="Icon themes draw shadows and emblems in slightly bluish grays (Papirus: "
+                      "#313244, the emblems of its Catppuccin folders), colourful enough in HSV "
+                      "to go to the closest hue, blue. Under this Oklab chroma they are grays: "
+                      "they go to the neutral ramp (base … text) by their lightness. 0 keeps "
+                      "the rule of the other targets (HSV saturation under 0.25).")
 
 
 class IconsTarget(Target):
@@ -232,8 +289,9 @@ class IconsTarget(Target):
                    empty="the theme in use is recoloured (when it is a catppuccinizer result, the "
                          "theme it was made from)",
                    help="installed icon theme name or folder (default: the theme in use)"),
-            *recolor.method_options(help="how PNG icons are recoloured (SVG icons keep their "
-                                         "vectors: their colours are replaced)"),
+            *[o.replace(help=METHOD_HELP, choice_help=METHOD_CHOICES, explain=METHOD_EXPLAIN)
+              if o.dest == "method" else o for o in recolor.method_options()],
+            GRAY,
             step("install", help=f"copy the result to {tidy(USER_DIR)}"),
             step("apply", help="install, then select it as the icon theme",
                  explain="Here: Plasma's plasma-changeicons selects it, as System Settings "
@@ -461,7 +519,8 @@ def build(a):
     roots = [root, *sibs]
     using, sets = folder.results(a, fold, PARTS)
     if not using:
-        note_accent_ignored(a)
+        lut = fold.texts[PART].lut
+        note_accent_ignored(a, recolor.accent_ignored_reason(lut, {"dominant": None}) if lut else NO_ACCENT)
     note_unused(a, using)
     if previewing(a):
         preview(a, root, roots, fold, sets)
@@ -537,8 +596,7 @@ def preview(a, root, roots, fold, sets):
     icons_ = samples(roots)
     if not icons_:
         raise SystemExit("--preview: none of the usual icons (folder, firefox…) in this theme")
-    t = fold.texts[PART]
-    lookup, scheme = text_lookup(t.colors, flv, accents.get(PART)), scheme_lookup(flv, accents.get(PART))
+    lookup, syntax, scheme = fold.texts[PART].recolouring(flv, accents.get(PART), a)
     size, pad = 96, 16
     sheet = Image.new("RGB", (pad + len(icons_) * (size + pad), 2 * size + 3 * pad), tuple(int(v) for v in rgb(flv, "base")))
     for i, f in enumerate(icons_):
@@ -550,7 +608,7 @@ def preview(a, root, roots, fold, sets):
                 after = (recolor.render(f, p.method, p.grp, flv, p.accent(accents), a).convert("RGBA")
                          .resize((size, size), Image.Resampling.LANCZOS) if p else before)
             else:
-                after = render_icon(f, recolour_text(read_text(f), "icon", lookup, scheme))
+                after = render_icon(f, recolour_text(read_text(f), syntax, lookup, scheme))
         except (subprocess.CalledProcessError, OSError, UnicodeDecodeError):
             print(f"  note: {f.name} could not be drawn: left out of the preview")
             continue

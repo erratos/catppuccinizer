@@ -71,6 +71,23 @@ class Texts:
     colors: dict
     style_accent: bool = False  # syntax "icon": Plasma's colour-scheme style of a file has a
                                 # class that goes to the accent (core.mapping.CLASS_ROLES)
+    lut: str = None             # a LUT method (core.recolor.LUT_METHODS) instead of the table:
+                                # every colour through it, Plasma's style too
+    hue: float = None           # lut-accent: the hue that goes to the accent (Oklab degrees)
+
+    def uses_accent(self):
+        if self.lut:
+            return self.lut == "lut-accent" and self.hue is not None
+        return uses_accent(self.colors) or self.style_accent
+
+    def recolouring(self, flavor, accent, a):
+        """(lookup, syntax, scheme) for core.formats.recolour_text in one result."""
+        if self.lut:
+            cube = recolor.lut_for(self.lut, flavor, a, accent=accent, hue=self.hue)
+            syntax = "svg" if self.syntax == "icon" else self.syntax
+            return recolor.LutLookup(cube, [c["source"] for c in self.colors.values()]), syntax, None
+        scheme = scheme_lookup(flavor, accent) if self.syntax == "icon" else None
+        return text_lookup(self.colors, flavor, accent), self.syntax, scheme
 
 
 @dataclass
@@ -179,7 +196,7 @@ def picture(f, part, a, name=None, verbose=True, like=()):
 
 def results(a, fold, parts):
     """(the parts that use the accent, in parts' order; core.parts.accent_sets)."""
-    used = {name for name, t in fold.texts.items() if uses_accent(t.colors) or t.style_accent}
+    used = {name for name, t in fold.texts.items() if t.uses_accent()}
     used |= {p.part for p in fold.pictures.values() if p.uses_accent}
     using = [p.name for p in parts if p.name in used]
     return using, accent_sets(a, using)
@@ -188,7 +205,8 @@ def results(a, fold, parts):
 def colours(fold, name=None):
     """--colours: each text part, then each picture (name(path): how to call it)."""
     name = name or (lambda f: f.relative_to(fold.root))
-    out = [colour_report(t.label, "text", t.colors, part=part)
+    out = [recolor.colour_report(t.label, t.lut, {"dominant": t.hue}, part=part) if t.lut
+           else colour_report(t.label, "text", t.colors, part=part)
            for part, t in fold.texts.items() if t.colors]
     for f, p in fold.pictures.items():
         if not p.listed:
@@ -211,10 +229,9 @@ def write(fold, flavor, accents, a, out_of, done):
     Still images are rendered in parallel (core.recolor.run_jobs), animations frame
     by frame."""
     for part, t in fold.texts.items():
-        lookup = text_lookup(t.colors, flavor, accents.get(part))
-        scheme = scheme_lookup(flavor, accents.get(part)) if t.syntax == "icon" else None
+        lookup, syntax, scheme = t.recolouring(flavor, accents.get(part), a)
         for f in t.files:
-            recolour_text_file(out_of(f), lookup, t.syntax, scheme)
+            recolour_text_file(out_of(f), lookup, syntax, scheme)
     jobs = []
     for src, p in fold.pictures.items():
         out, acc = out_of(src), p.accent(accents)

@@ -324,3 +324,60 @@ class Steps(unittest.TestCase):
         with self.assertRaises(SystemExit) as e:
             icons.change_icons(System(), "--help")
         self.assertEqual(self.selected, [])
+
+
+class Methods(unittest.TestCase):
+    """--gray-chroma and --method: the table (auto, keys) or a LUT for the SVG too."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="catppuccinizer-test-"))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.base, self.dark = make_themes(self.tmp / "icons")
+
+    def build(self, *argv):
+        from catppuccinizer.cli import main
+        out = self.tmp / "out"
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            main(["icons", str(self.dark), "-o", str(out), *argv])
+        return sorted(p.name for p in out.iterdir()), out
+
+    def test_gray_chroma(self):
+        from catppuccinizer.core.mapping import RAMP, map_colour_counts
+        slate = {"#313244": 5, "#5294e2": 3}               # HSV saturation 0.28, Oklab chroma 0.03
+        def target(colors, hx):
+            return next(c for c in colors.values() if c["source"] == hx)["target"]
+        self.assertNotIn(target(map_colour_counts(slate), "#313244"), RAMP)    # a colour for HSV
+        colors = map_colour_counts(slate, icons.GRAY_CHROMA)
+        self.assertIn(target(colors, "#313244"), RAMP)
+        self.assertNotIn(target(colors, "#5294e2"), RAMP)
+
+    def test_lut_lookup(self):
+        cube = recolor.lut_for("lut", "mocha", args())
+        lookup = recolor.LutLookup(cube, ["#5294e2"])
+        self.assertEqual(list(lookup), ["#5294e2"])
+        new = lookup.get("#da4453")                         # not in the table: worked out
+        self.assertRegex(new, r"^#[0-9a-f]{6}$")
+        self.assertNotEqual(new, "#da4453")
+
+    def test_lut(self):
+        names, out = self.build("--method", "lut", "-a", "peach")
+        self.assertEqual(names, ["catppuccin-mocha-base", "catppuccin-mocha-base-dark"])   # no accent
+        go = (out / "catppuccin-mocha-base-dark/16x16/actions/go.svg").read_text()
+        text = rgb2hex(rgb("mocha", "text"))
+        self.assertNotIn(f"color:{text}", go)                # the style through the LUT, not by role
+        self.assertNotIn("#232629", go)
+        folder_svg = (out / "catppuccin-mocha-base/64x64/places/folder-blue.svg").read_text()
+        self.assertNotIn(rgb2hex(rgb("mocha", "peach")), folder_svg)
+        self.assertNotIn("#5294e2", folder_svg)
+
+    def test_lut_accent(self):
+        names, out = self.build("--method", "lut-accent", "-a", "peach", "green")
+        self.assertEqual(len(names), 4)                      # the accent is used: two results each
+        a = (out / "catppuccin-mocha-base-peach/64x64/places/folder-blue.svg").read_text()
+        b = (out / "catppuccin-mocha-base-green/64x64/places/folder-blue.svg").read_text()
+        self.assertNotEqual(a, b)
+
+    def test_colours(self):
+        items = quiet(icons.colours, args(theme=str(self.dark), method="lut"))
+        svg = next(e for e in items if e["part"] == icons.PART and e["method"] == "lut")
+        self.assertFalse(svg["colours"])                     # nothing for -m to remap

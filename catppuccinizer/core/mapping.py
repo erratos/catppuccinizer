@@ -50,12 +50,14 @@ def apply_maps(cfg, maps, strict=True):
                              f"(have: {', '.join(have)}; or use a #rrggbb source)")
 
 
-def map_colour_counts(counts):
+def map_colour_counts(counts, gray_chroma=0):
     """{hex: count} -> {name: {source, target, count}}.
 
     Grays go to the neutral ramp by lightness (very dark -> base, near white ->
     text), the most used saturated colour becomes the accent, the other
-    saturated colours the closest Catppuccin hue."""
+    saturated colours the closest Catppuccin hue. gray_chroma: a colour of a lower
+    Oklab chroma is a gray too, however saturated in HSV (the bluish slates of an
+    icon theme: #313244 has an HSV saturation of 0.28)."""
     colors, saturated = {}, []
     for hx, n in Counter(counts).most_common():
         c = hex2rgb(hx)
@@ -65,9 +67,10 @@ def map_colour_counts(counts):
         while name in colors:
             name, i = f"{base_name}-{i}", i + 1
         entry = {"source": hx, "count": n}
-        if s < 0.25 or v < 0.15:
+        lab = srgb_to_oklab(c)
+        if s < 0.25 or v < 0.15 or float(np.hypot(lab[1], lab[2])) < gray_chroma:
             # very dark (<= 0.2 Oklab lightness) -> base, near white (>= 0.95) -> text
-            L = float(np.clip((srgb_to_oklab(c)[0] - 0.2) / 0.75, 0, 1))
+            L = float(np.clip((lab[0] - 0.2) / 0.75, 0, 1))
             entry["target"] = RAMP[int(round(L * (len(RAMP) - 1)))]
         else:
             saturated.append(name)

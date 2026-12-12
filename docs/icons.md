@@ -34,7 +34,10 @@ Papirus-Dark (/usr/share/icons/Papirus-Dark)
 
 The colour table follows the rules of text colours: grays go to the neutral ramp
 (`base` … `text`, by lightness), the other colours to the closest Catppuccin
-hue. **The accent** is the colour of the theme's folder icon (`places/folder.svg`,
+hue. A gray here is also a colour of an Oklab chroma under `--gray-chroma`
+(0.04 by default): icon themes draw shadows and emblems in slightly bluish grays
+(Papirus: `#313244`, the emblems of its Catppuccin folders) that the HSV rule of
+the other targets takes for blue; `--gray-chroma 0` keeps that rule. **The accent** is the colour of the theme's folder icon (`places/folder.svg`,
 its link followed: in Papirus, the folder colour chosen with `papirus-folders`):
 exactly its colours, each one as a shade of the accent, lighter or darker as it
 was, so the back, the front and the emblem of a folder stay apart. A theme
@@ -46,6 +49,22 @@ accent](colours.md#which-colour-goes-to-the-accent)).
 
 `--colours` lists the 60 most used colours of the table and those of the
 accent (Papirus has 7 174); `-m` takes any other by its `#rrggbb`.
+
+### Methods
+
+`--method` chooses how the whole theme is recoloured, SVG and PNG:
+
+| `--method` | SVG icons | PNG icons | Accent |
+|---|---|---|---|
+| `auto` (default) | the table above | `keys` or `lut`, image by image | the folder's colours |
+| `keys` | the table | `keys` | the folder's colours |
+| `lut` | every colour through the colour table of photos (`--keep-lum`, `--smooth`, `--chroma`, `--dark-fade`): each hue stays near its own, toned down; Plasma's style too | `lut` | none: one result per flavour |
+| `lut-accent` | as `lut`, the hues around the folder's (or, without one, the theme's dominant hue) to the accent | `lut-accent` | the folder's hue |
+| `lutgen` | as `lut`, a table made by lutgen | `lutgen` | none |
+
+The table gives bright pastel colours and folders in the accent, but two close
+colours may become the same one; a LUT keeps the theme's own colours apart
+(Breeze's folders stay blue), darker and duller. `-m` works with the table only.
 
 ### Plasma's colour scheme
 
