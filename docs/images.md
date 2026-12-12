@@ -158,6 +158,18 @@ rasterised, so the result scales like the original. `-m` works as for images
 (names or `#rrggbb`); `--preview` renders a before/after PNG with
 `rsvg-convert` when it is installed.
 
+An icon may draw its shapes in the roles of Plasma's colour scheme (`<style
+id="current-color-scheme">.ColorScheme-Text { color:#fcfcfc; }`, `fill:currentColor`:
+the KDE convention, Breeze and Papirus symbolic icons): each class gets the
+Catppuccin colour of its role, as in an [icon theme](icons.md#plasmas-colour-scheme)
+(`Text` → text, `Highlight` → the accent, `NegativeText` → red…), and those
+colours are not counted with the others.
+
+`--method lut`, `lut-accent` or `lutgen` sends every colour of the SVG through
+that table, as for a photo (`auto` and `keys` map its colours): each hue stays
+near its own, without the accent (`lut-accent`: the SVG's dominant hue takes it);
+`-m` does not apply then.
+
 ## Options
 
 | Option | Default | Meaning |

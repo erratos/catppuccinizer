@@ -27,9 +27,10 @@ from pathlib import Path
 from . import recolor
 from .detect import detect_group, detect_params
 from .formats import (RASTER, SYNTAXES, anim_frames, anim_info, anim_sample, is_animated,
-                      lossless_webp, recolour_text_file, save_animation)
+                      lossless_webp, recolour_text_file, save_animation, scheme_classes)
 from .mapping import (apply_maps, background_of, choose_accent, colour_report, print_colours,
-                      RuleLookup, same_colour, scheme_lookup, text_colours, text_lookup, uses_accent)
+                      RuleLookup, same_colour, scheme_lookup, style_accent, text_colours, text_lookup,
+                      uses_accent)
 from .parts import accent_sets
 from .system import source_file
 
@@ -70,8 +71,8 @@ class Texts:
     syntax: str
     files: list
     colors: dict
-    style_accent: bool = False  # syntax "icon": Plasma's colour-scheme style of a file has a
-                                # class that goes to the accent (core.mapping.CLASS_ROLES)
+    style_accent: bool = False  # Plasma's colour-scheme style of an SVG of it has a class
+                                # that goes to the accent (core.mapping.CLASS_ROLES)
     lut: str = None             # a LUT method (core.recolor.LUT_METHODS) instead of the table:
                                 # every colour through it, Plasma's style too
     hue: float = None           # lut-accent: the hue that goes to the accent (Oklab degrees)
@@ -90,9 +91,8 @@ class Texts:
         """(lookup, syntax, scheme) for core.formats.recolour_text in one result."""
         if self.lut:
             cube = recolor.lut_for(self.lut, flavor, a, accent=accent, hue=self.hue)
-            syntax = "svg" if self.syntax == "icon" else self.syntax
-            return recolor.LutLookup(cube, [c["source"] for c in self.colors.values()]), syntax, None
-        scheme = scheme_lookup(flavor, accent) if self.syntax == "icon" else None
+            return recolor.LutLookup(cube, [c["source"] for c in self.colors.values()]), self.syntax, None
+        scheme = scheme_lookup(flavor, accent)        # Plasma's style of an SVG, by role
         if self.rule is not None:
             return RuleLookup(flavor, accent, **self.rule), self.syntax, scheme
         return text_lookup(self.colors, flavor, accent), self.syntax, scheme
@@ -154,7 +154,8 @@ def analyse(root, parts, a, verbose=True):
         if p.kind == "text":
             colors = text_colours(texts[p.name], a.map, strict=False, group=p.name, syntax=p.syntax,
                                   rule=rule)
-            fold.texts[p.name] = Texts(p.label or p.name, p.syntax, texts[p.name], colors)
+            fold.texts[p.name] = Texts(p.label or p.name, p.syntax, texts[p.name], colors,
+                                       style_accent(scheme_classes(texts[p.name])))
             if verbose and colors:
                 print(f"  {p.label or p.name} colours")
                 print_colours(colors)

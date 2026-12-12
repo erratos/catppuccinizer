@@ -55,7 +55,7 @@ USER_DIR = SEARCH[0]
 # Fedora and Debian put it
 CHANGE_ICONS = ["/usr/lib/plasma-changeicons", "/usr/libexec/plasma-changeicons",
                 "/usr/lib/*/libexec/plasma-changeicons", "/usr/lib64/libexec/plasma-changeicons"]
-PARTS = [folder.Part(PART, "text", tuple(f"*{s}" for s in SVG), label="SVG icons", syntax="icon")]
+PARTS = [folder.Part(PART, "text", tuple(f"*{s}" for s in SVG), label="SVG icons", syntax="svg")]
 
 
 # ------------------------------------------------------------------ themes
@@ -171,7 +171,7 @@ def folder_colours(roots):
     f = folder_icon(roots)
     if f is None:
         return None
-    return [hx for hx in collect_text_colours([f], "icon") if saturated(hx)]
+    return [hx for hx in collect_text_colours([f], "svg") if saturated(hx)]
 
 
 # ------------------------------------------------------------------ analysis
@@ -226,7 +226,7 @@ def with_table(svgs, roots, a, rule, like, gray, lut, verbose):
     apply_maps({"groups": {PART: {"colors": colors}}}, a.map, strict=False)
     style_accent = any(CLASS_ROLES.get(c) == "accent" for c in classes)
     hue, whose = accent_hue(colors) if lut == "lut-accent" else (None, None)
-    texts = folder.Texts("SVG icons", "icon", svgs, colors, style_accent, lut, hue)
+    texts = folder.Texts("SVG icons", "svg", svgs, colors, style_accent, lut, hue)
     if verbose:
         print(f"  {len(svgs)} SVG icons, {len(colors)} colours"
               + (f"; Plasma's colour-scheme style ({', '.join(sorted(classes))})" if classes else ""))
@@ -252,7 +252,7 @@ def by_rule(svgs, roots, a, like, gray, lut, verbose):
         targets["#" + k.lstrip("#").lower()] = t
     style_accent = not targets and accent_class_in(svgs)
     hue = hue_of_hex(main) if lut == "lut-accent" else None
-    texts = folder.Texts("SVG icons", "icon", svgs, {}, style_accent, lut, hue,
+    texts = folder.Texts("SVG icons", "svg", svgs, {}, style_accent, lut, hue,
                          rule={"gray_chroma": gray, "targets": targets})
     if verbose:
         print(f"  {len(svgs)} SVG icons, each colour by its own rule (--colours lists them)")
@@ -286,7 +286,7 @@ def folder_targets(roots, like):
     if not like:
         return {}, None
     f = folder_icon(roots)
-    counts = collect_text_colours([p for p in f.parent.iterdir() if p.suffix.lower() in SVG], "icon")
+    counts = collect_text_colours([p for p in f.parent.iterdir() if p.suffix.lower() in SVG], "svg")
     main = max(like, key=lambda h: counts.get(h, 0))
     return {h: ("accent", round(lightness(h) - lightness(main), 3)) for h in like}, main
 

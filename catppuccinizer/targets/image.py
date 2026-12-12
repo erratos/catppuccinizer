@@ -12,7 +12,9 @@ Methods (core.recolor):
 background is plain and the edges are crisp.
 
 SVG / SVGZ files stay vector: the colours written in the file (fill, stroke,
-stop-color…) are mapped to Catppuccin roles and replaced, nothing is rasterised.
+stop-color…) are mapped to Catppuccin roles and replaced, nothing is rasterised;
+Plasma's colour-scheme style (KDE icons) by role. With --method lut, lut-accent or
+lutgen, every colour of the SVG goes through that table instead.
 
 An animated GIF or WebP is analysed as a whole (one set of colours, on evenly
 spaced frames), then every frame is recoloured with it; the result keeps its
@@ -26,15 +28,16 @@ from pathlib import Path
 from PIL import Image
 
 from ..core import picture, recolor
-from ..core.formats import is_animated, read_text, recolour_text, write_text
-from ..core.mapping import (colour_report, note_accent_ignored, print_colours, text_colours,
-                            text_lookup, uses_accent)
+from ..core.formats import (collect_text_colours, is_animated, read_text, recolour_text, scheme_classes,
+                            write_text)
+from ..core.mapping import (NO_ACCENT, colour_report, note_accent_ignored, print_colours, scheme_lookup,
+                            style_accent, text_colours, text_lookup, uses_accent)
 from ..core.naming import output_name, planned, source_names
 from ..core.online import KDE_WALLPAPERS, WALLHAVEN
 from ..core.options import PREVIEW_ANIMATION, Option
 from ..core.parts import check_parts
 from ..core.picture import sets_of
-from ..core.palette import FLAVOR_TITLES
+from ..core.palette import FLAVOR_TITLES, hex2rgb
 from ..core.sources import WALLPAPER_LINKS, image_files, is_archive_file, unpacked, wallpaper_sections
 from ..core.target import Target
 
@@ -46,6 +49,8 @@ def collect(paths):
     """The image files of paths (files; folders and archives searched, a KDE
     wallpaper package giving its largest image), each file once."""
     files, seen = [], set()
+    if any(not str(p).strip() for p in paths):
+        raise SystemExit("An empty path: give an image, a folder or an archive")   # not "."
     for p in map(Path, paths):
         if is_archive_file(p):
             found = image_files(unpacked(p), EXTS)
@@ -93,7 +98,9 @@ class ImageTarget(Target):
         out = []
         for path, src in images(a).items():
             if path.suffix.lower() in VECTOR:
-                out.append(colour_report(path, "vector", vector_colours(path, a), part=src))
+                method, colors, _, hue = vector_plan(path, a)
+                out.append(colour_report(path, "vector", colors, part=src) if method == "vector"
+                           else recolor.colour_report(path, method, {"dominant": hue}, part=src))
             else:
                 out.append(recolor.colour_report(path, *recolor.plan(path, a, verbose=False),
                                                  part=src))
@@ -105,7 +112,7 @@ class ImageTarget(Target):
             if path.suffix.lower() not in VECTOR:
                 out += picture.outputs(path, src, a)
             elif not a.preview_animation:
-                uses = uses_accent(vector_colours(path, a))
+                uses = vector_plan(path, a)[2]
                 ext = ".png" if a.preview and shutil.which("rsvg-convert") else path.suffix
                 folder = a.out / "previews" if a.preview else a.out
                 out += [planned(folder / f"{output_name(flv, src, name, a.suffix)}{ext}")
@@ -124,17 +131,27 @@ class ImageTarget(Target):
                 picture.build(path, src, a)
 
     def run_vector(self, path, src, a):
-        colors = vector_colours(path, a)
-        print(f"{path.name}: vector ({len(colors)} colours)")
-        print_colours(colors, show_share=False)
+        plan = vector_plan(path, a)
+        method, colors, uses, hue = plan
+        if method == "vector":
+            classes = scheme_classes([path])
+            print(f"{path.name}: vector ({len(colors)} colours)"
+                  + (f"; Plasma's colour-scheme style by role ({', '.join(sorted(classes))})"
+                     if classes else ""))
+            print_colours(colors, show_share=False)
+        else:
+            print(f"{path.name}: vector, every colour through the {method} method")
+            if a.map:
+                print(f"  note: --map is ignored by the {method} method ({path.name})")
         text = read_text(path)
-        if not uses_accent(colors):
-            note_accent_ignored(a)
+        if not uses:
+            note_accent_ignored(a, NO_ACCENT if method == "vector"
+                                else recolor.accent_ignored_reason(method, {"dominant": hue}))
         for flv in a.flavor:
-            for _, acc in sets_of(a, src, uses_accent(colors)):
-                lookup = text_lookup(colors, flv, acc)
+            for _, acc in sets_of(a, src, uses):
+                lookup, scheme = vector_lookup(plan, flv, acc, a)
                 name = output_name(flv, src, acc, a.suffix)
-                new = recolour_text(text, "svg", lookup)
+                new = recolour_text(text, "svg", lookup, scheme)
                 if a.preview:
                     (a.out / "previews").mkdir(exist_ok=True)
                     dst = a.out / "previews" / f"{name}.png"
@@ -147,10 +164,31 @@ class ImageTarget(Target):
                 print(f"  -> {dst}  (Catppuccin {FLAVOR_TITLES[flv]}{' ' + acc if acc else ''})")
 
 
-def vector_colours(path, a):
-    """Colours written in an SVG, mapped to Catppuccin roles, after -m."""
-    return text_colours([path], a.map, strict=a.strict_map, group="svg",
-                        rule=getattr(a, "accent_rule", "theme"))
+def vector_plan(path, a):
+    """How an SVG is recoloured: (method: "vector" (its colours mapped to Catppuccin
+    roles, after -m; Plasma's colour-scheme style by role) or the LUT method of
+    --method, its colours mapped, whether it uses the accent, the hue that goes to
+    the accent with lut-accent: its dominant one)."""
+    colors = text_colours([path], a.map, strict=a.strict_map, group="svg",
+                          rule=getattr(a, "accent_rule", "theme"))
+    method = a.method if a.method in recolor.LUT_METHODS else "vector"
+    if method == "vector":
+        return method, colors, uses_accent(colors) or style_accent(scheme_classes([path])), None
+    hue = None
+    if method == "lut-accent":
+        counts = collect_text_colours([path], "svg")
+        hue = recolor.peak_hue([hex2rgb(h) for h in counts], list(counts.values())) if counts else None
+    return method, colors, hue is not None, hue
+
+
+def vector_lookup(plan, flavor, accent, a):
+    """(lookup, scheme) of core.formats.recolour_text for an SVG (vector_plan) in one
+    result: its colours by their roles, or through the LUT (Plasma's style too)."""
+    method, colors, _, hue = plan
+    if method == "vector":
+        return text_lookup(colors, flavor, accent), scheme_lookup(flavor, accent)
+    cube = recolor.lut_for(method, flavor, a, accent=accent, hue=hue)
+    return recolor.LutLookup(cube, [c["source"] for c in colors.values()]), None
 
 
 def images(a):

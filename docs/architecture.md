@@ -88,8 +88,8 @@ tests/
 | `recolor.LUT_METHODS` / `NO_ACCENT_METHODS` / `lut_for(method, flavor, args, n, accent, hue)` | the LUT methods (no source colours), those without accent (all but `lut-accent`), and their cube (`lut-accent`: the accent given to `dominant_hue(ims)`) |
 | `recolor.accent_ignored_reason(method, grp)` | why the accent has no effect on an image, or None |
 | `clut.apply_cube` / `resample` / `read_hald` / `write_hald` / `write_cube` | 3D LUT application and files |
-| `formats.collect_text_colours(files, syntax)` / `recolour_text_file(f, lookup, syntax, scheme)` | colours inside text files, written as `qml`, `svg`, `hex` (`"#rrggbb"` strings: GRUB's `theme.txt`) or `icon` (SVG whose Plasma colour-scheme style is left out of the count and recoloured by `scheme`, `{class: #new}`); `syntax_of(path)` from the extension; `collect_icon_colours(files)`: counts and style classes of an icon theme in one read |
-| `mapping.scheme_lookup(flavor, accent)` / `CLASS_ROLES` | `{class: #new}` for Plasma's colour-scheme style (`Text` → text, `Highlight` → accent…) |
+| `formats.collect_text_colours(files, syntax)` / `recolour_text_file(f, lookup, syntax, scheme)` | colours inside text files, written as `qml`, `svg` (Plasma's colour-scheme style left out of the count and recoloured by `scheme`, `{class: #new}`; without one, through the lookup) or `hex` (`"#rrggbb"` strings: GRUB's `theme.txt`); `syntax_of(path)` from the extension; `collect_icon_colours(files)`: counts and style classes of an icon theme in one read; `scheme_classes(files)`: the style classes of SVG files |
+| `mapping.scheme_lookup(flavor, accent)` / `CLASS_ROLES` / `style_accent(classes)` | `{class: #new}` for Plasma's colour-scheme style (`Text` → text, `Highlight` → accent…; accent `None`: its classes kept); whether classes go to the accent |
 | `wallpapers.WallpaperTarget` | a target whose result is a wallpaper: subclass it with `now()`, `shown(now)` (`{place: {plugin, image}}`) and `show(system, place, image, plugin)`; it gives the source (`current` or an image), build, install, apply and restore ([lockscreen.py](../catppuccinizer/targets/lockscreen.py) is a short example) |
 | `picture.outputs(path, src, a)` / `build(path, src, a)` | one raster picture (still, or animated GIF / WebP) recoloured for every flavour and accent, as the image target does (and the wallpaper targets): what it would write, and writing it (`--preview`, `--preview-animation` included) |
 | `folder.Part(name, kind, files)` / `analyse(root, parts, a)` / `results(a, fold, parts)` / `colours(fold)` / `write(fold, flavor, accents, a, out_of, done)` / `preview_still` / `preview_moving` | a theme folder recoloured as a whole ([below](#theme-folders)) |
@@ -428,6 +428,9 @@ writing of one result:
   `PositiveText` → green; `NeutralText` → yellow; `NegativeText` → red; another
   class keeps its colour. These colours stay out of the colours of the theme (Breeze
   writes `#3daee9` as `Highlight` in 6 000 files) and out of `-m`.
+  This is done in every SVG (syntax `svg`, core.formats), not only in icon
+  themes: an icon recoloured alone with the image target, the SVG of a theme
+  folder (ksplash, TOML targets) get the same colours.
 - **Accent: the folder colour**. The text rule (most used saturated colour)
   picks `#414559` in Papirus (a dark slate from its folder variants) and
   `#383e51` in Breeze. With `--accent-rule theme` the colours of the `folder`

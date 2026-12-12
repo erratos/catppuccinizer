@@ -32,7 +32,7 @@ Breeze (/usr/share/plasma/look-and-feel/org.kde.breeze.desktop)
 | Part | How it is recoloured |
 |---|---|
 | `Splash.qml` | `"#rrggbb"` / `"#aarrggbb"` strings, `"black"`/`"white"`, `Qt.rgba()` |
-| SVG / SVGZ | `fill`, `stroke`, `stop-color`, `color` (incl. Plasma colour-scheme stylesheets), as `#rrggbb`, `white` / `black` or `rgb()` / `rgba()` |
+| SVG / SVGZ | `fill`, `stroke`, `stop-color`, `color`, as `#rrggbb`, `white` / `black` or `rgb()` / `rgba()`; Plasma's colour-scheme style by role, as in an [icon theme](icons.md#plasmas-colour-scheme) |
 | PNG / JPEG | like the [image](images.md) target (keys for flat art, LUT for photos) |
 | animated GIF or WebP | every frame, with one mapping detected over the animation (keys, whatever `--method`: `--separation` applies) |
 | `contents/previews/splash.png` | the thumbnail shown in System Settings: when it is a still of the animation, it takes the animation's colours and `-m`, so it matches the splash (and `--colours` does not list it on its own) |

@@ -207,7 +207,7 @@ def take_table(colors, table):
             c["target"] = table[sources[int(d.argmin())]]
 
 
-# Plasma's colour-scheme style of an icon (core.formats, syntax "icon"): the role of
+# Plasma's colour-scheme style of an SVG (core.formats, syntax "svg"): the role of
 # each class, as the Catppuccin colour schemes of Plasma give it
 CLASS_ROLES = {"Text": "text", "ViewText": "text", "ButtonText": "text",
                "Background": "base", "ViewBackground": "base", "ButtonBackground": "surface0",
@@ -217,8 +217,15 @@ CLASS_ROLES = {"Text": "text", "ViewText": "text", "ButtonText": "text",
 
 
 def scheme_lookup(flavor, accent):
-    """{class: #new} of Plasma's colour-scheme style for a flavour and an accent."""
-    return {c: rgb2hex(resolve_target(flavor, accent, role)) for c, role in CLASS_ROLES.items()}
+    """{class: #new} of Plasma's colour-scheme style for a flavour and an accent (None:
+    the accent is not used, its classes keep their colour)."""
+    return {c: rgb2hex(resolve_target(flavor, accent, role)) for c, role in CLASS_ROLES.items()
+            if accent or role != "accent"}
+
+
+def style_accent(classes):
+    """Whether some of these classes of Plasma's colour-scheme style go to the accent."""
+    return any(CLASS_ROLES.get(c) == "accent" for c in classes)
 
 
 def accent_choice(report):

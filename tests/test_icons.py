@@ -81,7 +81,7 @@ class IconSyntax(unittest.TestCase):
         self.assertEqual(unread, [bad])                    # not UTF-8: copied as it is
 
     def test_style_by_meaning(self):
-        new = recolour_text(SYMBOLIC.replace("</svg>", '<path fill="#da4453"/></svg>'), "icon",
+        new = recolour_text(SYMBOLIC.replace("</svg>", '<path fill="#da4453"/></svg>'), "svg",
                             {"#da4453": "#f38ba8"}, scheme_lookup("mocha", "peach"))
         self.assertIn(f".ColorScheme-Text {{ color:{rgb2hex(rgb('mocha', 'text'))}; }}", new)
         self.assertIn(f".ColorScheme-Highlight {{ color:{rgb2hex(rgb('mocha', 'peach'))}80; }}", new)
@@ -391,3 +391,62 @@ class Methods(unittest.TestCase):
         items = quiet(icons.colours, args(theme=str(self.dark), method="lut"))
         svg = next(e for e in items if e["part"] == icons.PART and e["method"] == "lut")
         self.assertFalse(svg["colours"])                     # nothing for -m to remap
+
+
+class PlasmaStyleEverywhere(unittest.TestCase):
+    """Plasma's colour-scheme style by role in any SVG (image, theme folders), and the
+    LUT methods for the SVG of the image target."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="catppuccinizer-test-"))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.svg = self.tmp / "symbolic.svg"
+        self.svg.write_text(SYMBOLIC)
+
+    def run_cli(self, *argv):
+        from catppuccinizer.cli import main
+        out = self.tmp / "out"
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            main([*argv, "-o", str(out)])
+        return {p.name: p.read_text() for p in out.iterdir()}
+
+    def test_syntax(self):
+        from catppuccinizer.core.formats import collect_text_colours
+        text = SYMBOLIC.replace("</svg>", '<path fill="#da4453"/></svg>')
+        self.assertEqual(collect_text_colours([self.svg]), {})            # the style is not counted
+        new = recolour_text(text, "svg", {"#da4453": "#f38ba8", "#232629": "#000001"})
+        self.assertIn("color:#000001", new)                                # no scheme: as the others
+        new = recolour_text(text, "svg", {"#da4453": "#f38ba8"}, scheme_lookup("mocha", None))
+        self.assertIn(".ColorScheme-Highlight { color:#3daee980; }", new)  # no accent: kept
+        self.assertIn(f"color:{rgb2hex(rgb('mocha', 'text'))}", new)
+
+    def test_image(self):
+        out = self.run_cli("image", str(self.svg), "-a", "peach")
+        self.assertEqual(list(out), ["catppuccin-mocha-symbolic-peach.svg"])   # Highlight: the accent
+        new = out["catppuccin-mocha-symbolic-peach.svg"]
+        self.assertIn(f".ColorScheme-Highlight {{ color:{rgb2hex(rgb('mocha', 'peach'))}80; }}", new)
+        self.assertIn(f".ColorScheme-Text {{ color:{rgb2hex(rgb('mocha', 'text'))}; }}", new)
+
+    def test_image_lut(self):
+        app = self.tmp / "app.svg"
+        app.write_text(APP)
+        out = self.run_cli("image", str(app), "-a", "peach", "--method", "lut")
+        self.assertEqual(list(out), ["catppuccin-mocha-app.svg"])          # no accent
+        self.assertNotIn("#da4453", out["catppuccin-mocha-app.svg"])
+        out = self.run_cli("image", str(app), "-a", "peach", "green", "--method", "lut-accent")
+        self.assertEqual(sorted(out)[:2], ["catppuccin-mocha-app-green.svg", "catppuccin-mocha-app-peach.svg"])
+        self.assertNotEqual(out["catppuccin-mocha-app-green.svg"], out["catppuccin-mocha-app-peach.svg"])
+
+    def test_folder_part(self):
+        theme = self.tmp / "theme"
+        theme.mkdir()
+        shutil.copy(self.svg, theme / "a.svg")
+        parts = [folder.Part("vector", "text", ("*.svg",))]
+        fold = quiet(folder.analyse, theme, parts, args())
+        self.assertTrue(fold.texts["vector"].style_accent)                # Highlight: uses the accent
+        self.assertEqual(folder.results(args(), fold, parts)[0], ["vector"])
+
+    def test_empty_path(self):
+        with self.assertRaises(SystemExit) as e:
+            self.run_cli("image", "")
+        self.assertIn("empty path", str(e.exception))

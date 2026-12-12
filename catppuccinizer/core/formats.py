@@ -4,13 +4,14 @@
 How a text file writes its colours (its syntax):
 - qml: "#rgb" / "#rrggbb" / "#aarrggbb" strings, color: "white", Qt.rgba(r, g, b, a);
 - svg: fill / stroke / stop-color… = #rrggbb (or #rrggbbaa, white, black, rgb(r, g, b),
-  rgba(r, g, b, a), rgb(r g b / a), in numbers or percentages);
+  rgba(r, g, b, a), rgb(r g b / a), in numbers or percentages). Plasma's colour-scheme
+  style (<style id="current-color-scheme">.ColorScheme-Text { color:#232629; }…, the
+  KDE convention of icons: Plasma draws each class in its colour scheme's colour)
+  is apart: its colours are not counted, and each class gets the colour of its role
+  (recolour_text's scheme: {class: #new}, core.mapping.scheme_lookup; without a
+  scheme, its colours go through the lookup as the others: a LUT);
 - hex: "#rgb" / "#rrggbb" / "#rrggbbaa" strings, and "white"… after a key naming a
-  colour (GRUB's theme.txt: item_color = "#cccccc", CSS-like files);
-- icon: an SVG of an icon theme. As svg, except Plasma's colour-scheme style
-  (<style id="current-color-scheme">.ColorScheme-Text { color:#232629; }…): its
-  colours are not counted, and each class gets the colour of its meaning
-  (recolour_text's scheme: {class: #new}, core.mapping.scheme_lookup).
+  colour (GRUB's theme.txt: item_color = "#cccccc", CSS-like files).
 syntax_of() picks it from the extension (.qml, .svg / .svgz, else hex)."""
 import gzip
 import re
@@ -47,7 +48,7 @@ PLASMA_STYLE_RE = re.compile(r"(<style\b[^>]*\bid\s*=\s*[\"']current-color-schem
 STYLE_RULE_RE = re.compile(r"([^{}]*)\{([^{}]*)\}")
 SCHEME_CLASS_RE = re.compile(r"\.ColorScheme-([A-Za-z]+)")
 TEXT_SUFFIXES = {".qml", ".svg", ".svgz"}
-SYNTAXES = ("qml", "svg", "hex", "icon")
+SYNTAXES = ("qml", "svg", "hex")
 
 
 def syntax_of(path):
@@ -153,7 +154,7 @@ def collect_text_colours(files, syntax=None):
             for m in QML_RGBA_RE.finditer(text):
                 counts[_rgba_hex(m)] += 1
         else:
-            if kind == "icon":
+            if "current-color-scheme" in text:
                 text = PLASMA_STYLE_RE.sub("", text)
             count_svg(text, counts)
     return counts
@@ -169,10 +170,26 @@ def count_svg(text, counts):
             counts[hx] += 1
 
 
+def scheme_classes(files):
+    """The classes of Plasma's colour-scheme style over SVG files (others, and files
+    that cannot be read, skipped)."""
+    classes = set()
+    for f in files:
+        if syntax_of(f) != "svg":
+            continue
+        try:
+            text = read_text(f)
+        except (UnicodeDecodeError, OSError, EOFError):
+            continue
+        if "current-color-scheme" in text:
+            classes |= style_classes(text)
+    return classes
+
+
 def collect_icon_colours(files):
     """(Counter {#rrggbb: occurrences}, the classes of Plasma's colour-scheme style)
-    over the SVG of an icon theme (syntax "icon"), each file read once. A file that
-    is not UTF-8 is left out (and copied as it is): third in the result."""
+    over SVG files (an icon theme), each file read once. A file that is not UTF-8 is
+    left out (and copied as it is): third in the result."""
     counts, classes, unread = Counter(), set(), []
     for f in files:
         try:
@@ -189,14 +206,15 @@ def collect_icon_colours(files):
 
 def recolour_text(text, syntax, lookup, scheme=None):
     """Replace the colours of a text written in syntax (SYNTAXES); lookup: {#src: #new};
-    scheme: {class: #new} for Plasma's colour-scheme style of an icon. Alpha is kept."""
+    scheme: {class: #new} for Plasma's colour-scheme style of an SVG (None: its
+    colours through lookup as the others). Alpha is kept."""
     if syntax not in SYNTAXES:
         raise ValueError(f"unknown colour syntax {syntax!r}")
-    if syntax == "icon":
+    if syntax == "svg" and scheme is not None and "current-color-scheme" in text:
         pieces, last = [], 0
         for m in PLASMA_STYLE_RE.finditer(text):
             pieces += [recolour_text(text[last:m.start()], "svg", lookup),
-                       m.group(1), recolour_style(m.group(2), scheme or {}), m.group(3)]
+                       m.group(1), recolour_style(m.group(2), scheme), m.group(3)]
             last = m.end()
         return "".join(pieces) + recolour_text(text[last:], "svg", lookup)
     qml = syntax == "qml"
