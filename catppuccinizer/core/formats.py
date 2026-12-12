@@ -229,9 +229,10 @@ def recolour_text(text, syntax, lookup, scheme=None):
 
     def sub_rgb(m):
         hx = parse_rgb_function(m.group(2))
-        if hx is None or hx not in lookup:
+        new = None if hx is None else lookup.get(hx)    # get: a lookup may work it out then
+        if new is None:
             return m.group()
-        return m.group(1) + write_rgb_function(m.group(2), lookup[hx])
+        return m.group(1) + write_rgb_function(m.group(2), new)
     return SVG_RGB_RE.sub(sub_rgb, SVG_RE.sub(sub_svg, text))
 
 

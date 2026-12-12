@@ -66,23 +66,51 @@ def map_colour_counts(counts, gray_chroma=0):
         base_name = name
         while name in colors:
             name, i = f"{base_name}-{i}", i + 1
-        entry = {"source": hx, "count": n}
-        lab = srgb_to_oklab(c)
-        if s < 0.25 or v < 0.15 or float(np.hypot(lab[1], lab[2])) < gray_chroma:
-            # very dark (<= 0.2 Oklab lightness) -> base, near white (>= 0.95) -> text
-            L = float(np.clip((lab[0] - 0.2) / 0.75, 0, 1))
-            entry["target"] = RAMP[int(round(L * (len(RAMP) - 1)))]
-        else:
+        entry = {"source": hx, "count": n, "target": colour_target(hx, gray_chroma)}
+        if entry["target"] not in RAMP:
             saturated.append(name)
         colors[name] = entry
-    ref = {t: hue_of(rgb("mocha", t)) for t in AUTO_HUE_TARGETS}
-    for k, name in enumerate(saturated):
-        if k == 0:
-            colors[name]["target"] = "accent"
-        else:
-            hue = hue_of(hex2rgb(colors[name]["source"]))
-            colors[name]["target"] = min(ref, key=lambda t: hue_dist(hue, ref[t]))
+    if saturated:
+        colors[saturated[0]]["target"] = "accent"
     return colors
+
+
+def colour_target(hx, gray_chroma=0):
+    """The target of a '#rrggbb' colour taken alone (map_colour_counts' rule, but the
+    accent): a gray to the neutral ramp by its lightness (very dark, <= 0.2 Oklab
+    lightness -> base, near white, >= 0.95 -> text), another colour to the closest
+    Catppuccin hue. gray_chroma: see map_colour_counts."""
+    c = hex2rgb(hx)
+    _, s, v = colorsys.rgb_to_hsv(*(c / 255))
+    lab = srgb_to_oklab(c)
+    if s < 0.25 or v < 0.15 or float(np.hypot(lab[1], lab[2])) < gray_chroma:
+        L = float(np.clip((lab[0] - 0.2) / 0.75, 0, 1))
+        return RAMP[int(round(L * (len(RAMP) - 1)))]
+    return nearest_hue(hx)
+
+
+class RuleLookup(dict):
+    """{#src: #new} of written colours (core.formats.recolour_text) by colour_target,
+    each worked out when first asked for: the colours of an icon theme, without a table
+    of them all. targets: {#src: target, or (target, shade)} that win (the folder's
+    colours to the accent, with their shade: text_lookup; -m)."""
+
+    def __init__(self, flavor, accent, gray_chroma=0, targets=None):
+        super().__init__()
+        self.flavor, self.accent, self.gray_chroma = flavor, accent, gray_chroma
+        self.targets = targets or {}
+
+    def __missing__(self, hx):
+        t = self.targets.get(hx) or colour_target(hx, self.gray_chroma)
+        t, shade = t if isinstance(t, tuple) else (t, 0)
+        rgb_ = resolve_target(self.flavor, self.accent, t)
+        if t == "accent" and shade:
+            rgb_ = shaded(rgb_, shade)
+        self[hx] = rgb2hex(rgb_)
+        return self[hx]
+
+    def get(self, hx, default=None):
+        return self[hx]
 
 
 # --accent-rule (core.options): which source colour goes to the accent
@@ -130,10 +158,12 @@ def choose_accent(colors, rule, kind, like=()):
     - single: only a colour alone in an image, or the only saturated colour of a
       text (with several, each goes to its closest hue).
     like may also be a table {#source: target} (the colours of an icon theme, after
-    -m): an image colour the same as one of it takes its target, whatever the rule.
+    -m): an image colour the same as one of it takes its target, whatever the rule;
+    or a function #source -> target, that every colour takes (an icon theme without
+    a table).
     Before -m, which comes after and wins."""
     rule = rule or "theme"
-    table, like = (like, ()) if isinstance(like, dict) else (None, like)
+    table, like = (like, ()) if isinstance(like, dict) or callable(like) else (None, like)
     if kind == "icons":
         if rule == "theme":
             for c in colors.values():
@@ -160,7 +190,10 @@ def choose_accent(colors, rule, kind, like=()):
             for c in sat:
                 if c["target"] == "accent":
                     c["target"] = nearest_hue(c["source"])
-    if table:
+    if callable(table):
+        for c in colors.values():
+            c["target"] = table(c["source"])
+    elif table:
         take_table(colors, table)
 
 

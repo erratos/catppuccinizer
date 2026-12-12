@@ -27,12 +27,12 @@ Papirus-Dark (/usr/share/icons/Papirus-Dark)
 
 | Part | How it is recoloured |
 |---|---|
-| SVG / SVGZ icons | stay vector: every colour written in them (`fill`, `stroke`, `stop-color`…, as `#rrggbb`, `white` or `rgb()`) is replaced, with **one colour table for the whole theme**: a colour gives the same result in every icon, and `-m` changes it everywhere |
+| SVG / SVGZ icons | stay vector: every colour written in them (`fill`, `stroke`, `stop-color`…, as `#rrggbb`, `white` or `rgb()`) is replaced, **each colour by its own rule**: a colour gives the same result in every icon, and `-m` changes it everywhere |
 | Plasma's colour-scheme style | the `<style id="current-color-scheme">` of an icon (most symbolic and action icons): each class gets the Catppuccin colour of its role (below) |
-| PNG icons | like the [image](images.md) target (`--method`: keys for flat art, LUT for photos); a colour the same as one of the SVG takes the same Catppuccin colour |
+| PNG icons | like the [image](images.md) target (`--method`: keys for flat art, LUT for photos), the colours found taking the rule of the SVG: the same colour, the same Catppuccin colour |
 | links | stay links: an icon theme names the same icon many times (Papirus: 44 000 links) |
 
-The colour table follows the rules of text colours: grays go to the neutral ramp
+The rule is that of text colours: grays go to the neutral ramp
 (`base` … `text`, by lightness), the other colours to the closest Catppuccin
 hue. A gray here is also a colour of an Oklab chroma under `--gray-chroma`
 (0.04 by default): icon themes draw shadows and emblems in slightly bluish grays
@@ -47,8 +47,11 @@ breeze's) sends the most used saturated colour. `--accent-rule dominant` uses
 that rule in every theme ([which colour goes to the
 accent](colours.md#which-colour-goes-to-the-accent)).
 
-`--colours` lists the 60 most used colours of the table and those of the
-accent (Papirus has 7 174); `-m` takes any other by its `#rrggbb`.
+No icon is read before writing, but those beside the folder icon (its
+colours). `--colours` reads them all and lists the 60 most used colours of the
+theme and those of the accent (Papirus has 7 174); `-m` takes any colour by its
+`#rrggbb`, or one listed by its name (`blue-3`: the theme is then read first,
+as with `--accent-rule dominant` and for a theme without a folder icon).
 
 ### Methods
 
@@ -56,15 +59,16 @@ accent (Papirus has 7 174); `-m` takes any other by its `#rrggbb`.
 
 | `--method` | SVG icons | PNG icons | Accent |
 |---|---|---|---|
-| `auto` (default) | the table above | `keys` or `lut`, image by image | the folder's colours |
-| `keys` | the table | `keys` | the folder's colours |
+| `auto` (default) | the rule above | `keys` or `lut`, image by image | the folder's colours |
+| `keys` | the rule | `keys` | the folder's colours |
 | `lut` | every colour through the colour table of photos (`--keep-lum`, `--smooth`, `--chroma`, `--dark-fade`): each hue stays near its own, toned down; Plasma's style too | `lut` | none: one result per flavour |
 | `lut-accent` | as `lut`, the hues around the folder's (or, without one, the theme's dominant hue) to the accent | `lut-accent` | the folder's hue |
 | `lutgen` | as `lut`, a table made by lutgen | `lutgen` | none |
 
-The table gives bright pastel colours and folders in the accent, but two close
+The rule gives bright pastel colours and folders in the accent, but two close
 colours may become the same one; a LUT keeps the theme's own colours apart
-(Breeze's folders stay blue), darker and duller. `-m` works with the table only.
+(Breeze's folders stay blue), darker and duller. `-m` works with `auto` and
+`keys` only.
 
 ### Plasma's colour scheme
 

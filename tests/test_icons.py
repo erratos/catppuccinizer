@@ -138,11 +138,20 @@ class Theme(unittest.TestCase):
         self.assertEqual(sibs, [self.base])
         t = fold.texts[icons.PART]
         self.assertEqual(sorted(f.name for f in t.files), ["app.svg", "folder-blue.svg", "go.svg"])
-        targets = {c["source"]: c["target"] for c in t.colors.values()}
-        self.assertEqual(targets["#5294e2"], "accent")         # the folder's colours
-        self.assertEqual(targets["#4877b1"], "accent")
-        self.assertNotEqual(targets["#5395e4"], "accent")      # close to it, but another one
-        self.assertTrue(t.style_accent)                        # Highlight in go.svg
+        self.assertEqual(t.colors, {})                         # no table: each colour by its rule
+        targets = t.rule["targets"]
+        self.assertEqual(targets["#5294e2"][0], "accent")      # the folder's colours
+        self.assertEqual(targets["#4877b1"][0], "accent")
+        self.assertNotIn("#5395e4", targets)                   # close to it, but another one
+        self.assertTrue(t.uses_accent())
+        # with a table (--colours): the same targets
+        fold2, _, _ = quiet(icons.analyse, self.dark, args(), table=True)
+        t2 = fold2.texts[icons.PART]
+        table = {c["source"]: c["target"] for c in t2.colors.values()}
+        self.assertEqual(table["#5294e2"], "accent")
+        self.assertEqual(table["#4877b1"], "accent")
+        self.assertNotEqual(table["#5395e4"], "accent")
+        self.assertTrue(t2.style_accent)                       # Highlight in go.svg
         png = fold.pictures[self.base / "64x64/apps/png-app.png"]
         self.assertEqual(png.method, "keys")
         self.assertIn("accent", [c["target"] for c in png.grp["colors"].values()])
@@ -355,6 +364,7 @@ class Methods(unittest.TestCase):
         cube = recolor.lut_for("lut", "mocha", args())
         lookup = recolor.LutLookup(cube, ["#5294e2"])
         self.assertEqual(list(lookup), ["#5294e2"])
+        self.assertNotIn("rgb(218, 68, 83)", recolour_text('<path fill="rgb(218, 68, 83)"/>', "svg", lookup))
         new = lookup.get("#da4453")                         # not in the table: worked out
         self.assertRegex(new, r"^#[0-9a-f]{6}$")
         self.assertNotEqual(new, "#da4453")

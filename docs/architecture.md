@@ -69,7 +69,8 @@ tests/
 | `detect.detect_group(paths, is_ui, params)` / `detect.detect_params(separation)` | detect the background and source colours of images, with automatic targets; the thresholds (`DetectParams`) from `--separation` (the default gives the default thresholds) |
 | `mapping.apply_maps(cfg, maps, strict)` | apply `-m NAME=TARGET` to `{"groups": {name: group}}` |
 | `mapping.map_colour_counts(counts, gray_chroma)` | map a `{#hex: count}` list (QML, SVG, CSS…) to Catppuccin roles; `gray_chroma`: an Oklab chroma under which a colour is a gray too (icon themes) |
-| `mapping.choose_accent(colors, rule, kind, like)` | `--accent-rule` on automatically mapped colours (`kind` "image", "text" or "icons"), before `-m`: which one goes to `accent`; `like`, the text colours that go to it (rule `theme`: an image colour `same_colour` as one goes to it too), the folder colours of an icon theme, or a table `{#source: target}` an image colour takes the target of (icon themes) |
+| `mapping.colour_target(hx, gray_chroma)` / `RuleLookup(flavor, accent, gray_chroma, targets)` | the target of a colour taken alone (map_colour_counts' rule, but the accent); `{#src: #new}` by it, each colour worked out when first asked for, `targets` winning (an icon theme without a table: `folder.Texts.rule`) |
+| `mapping.choose_accent(colors, rule, kind, like)` | `--accent-rule` on automatically mapped colours (`kind` "image", "text" or "icons"), before `-m`: which one goes to `accent`; `like`, the text colours that go to it (rule `theme`: an image colour `same_colour` as one goes to it too), the folder colours of an icon theme, a table `{#source: target}` an image colour takes the target of, or a function `#source -> target` every colour takes (icon themes) |
 | `mapping.accent_choice(report)` | whether the rules give different results for a `--colours` report (an image of several colours, a text of several saturated ones; not Plymouth's UI group) |
 | `mapping.resolve_target(flavor, accent, target)` | target name -> RGB |
 | `mapping.colour_report(source, method, colors, ..., part, accent)` / `recolor.colour_report(path, method, grp, part=)` | one entry of `--colours` (names as `-m` accepts them, source, target, share; the part it belongs to and whether it uses the accent) |
@@ -401,9 +402,20 @@ writing of one result:
   regular files are recoloured: Papirus is 66 000 files written, its 44 000
   links stay links. Copying Papirus so takes 7.3 s (298 MB on disk), then
   Papirus-Dark 0.5 s, its 46 folder links led to the copy of Papirus.
-- **One colour table per theme**: every SVG / SVGZ counted together, one
-  mapping, so a colour gives the same result in every icon and `-m NAME=TARGET`
-  applies to the whole theme.
+- **Each colour by its own rule, no table**: the rule of text colours sends a
+  colour where it goes whatever the others (`mapping.colour_target`: measured on
+  Papirus-Dark, breeze-dark and candy-icons, a table of every colour gives 0
+  colours another target, but the accent), so the SVG are recoloured without
+  being read first (`mapping.RuleLookup`: a colour worked out when first met),
+  the same result in every icon. Only the accent needs more than the colour:
+  the folder icon's colours, their shades from the most used of them counted in
+  the icons beside it (`places/`: Papirus' folder icon has its two colours once
+  each). The table of every colour is made only where it is needed: `--colours`,
+  `-m NAME=…`, `--accent-rule dominant / single`, a theme without a folder icon,
+  lut-accent without the folder's colours. Built both ways, Papirus-Dark,
+  breeze-dark and Adwaita give the same files; candy-icons one PNG (its preview
+  screenshot: a colour of a PNG near no SVG colour now takes the rule too).
+  Papirus-Dark: 15.4 s instead of 16.8 s.
 - **Plasma's colour-scheme style recoloured by meaning**: `<style
   id="current-color-scheme">` (`.ColorScheme-Text { color:#… }`, used through
   `currentColor`) is replaced at load by KIconLoader with the colours of the
@@ -414,7 +426,7 @@ writing of one result:
   `ButtonText` → text; `Background`, `ViewBackground` → base; `ButtonBackground`
   → surface0; `Highlight`, `Accent`, `*Focus`, `*Hover` → accent;
   `PositiveText` → green; `NeutralText` → yellow; `NegativeText` → red; another
-  class keeps its colour. These colours stay out of the theme's table (Breeze
+  class keeps its colour. These colours stay out of the colours of the theme (Breeze
   writes `#3daee9` as `Highlight` in 6 000 files) and out of `-m`.
 - **Accent: the folder colour**. The text rule (most used saturated colour)
   picks `#414559` in Papirus (a dark slate from its folder variants) and
@@ -445,8 +457,9 @@ writing of one result:
   colourful colour is a red, its blues being many close shades).
 - **Raster icons** (PNG; none in Papirus or Breeze, 4 in candy-icons, 51
   legacy ones in Adwaita): recoloured as the images of a theme folder (`auto`:
-  `keys` or `lut`), an image colour the same as a colour of the theme's table
-  taking that colour's target (as `--accent-rule theme` does with text colours).
+  `keys` or `lut`), the colours found taking the rule of the SVG
+  (`choose_accent(..., like=function)`), one the same as a folder colour going
+  to the accent.
 - **Left out of the result**: `icon-theme.cache` (GTK's index, rebuilt by
   `gtk-update-icon-cache` when present) and `*.rcc` (Breeze ships its icons a
   second time in `breeze-icons.rcc`, a binary resource not recoloured).

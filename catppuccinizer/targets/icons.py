@@ -30,12 +30,13 @@ import numpy as np
 from PIL import Image
 
 from ..core import folder, naming, recolor
-from ..core.formats import RASTER, collect_icon_colours, collect_text_colours, read_text, recolour_text
-from ..core.mapping import (CLASS_ROLES, NO_ACCENT, apply_maps, choose_accent, map_colour_counts, note_accent_ignored,
-                            print_colours)
+from ..core.formats import (RASTER, collect_icon_colours, collect_text_colours, read_text, recolour_text,
+                            style_classes)
+from ..core.mapping import (CLASS_ROLES, NO_ACCENT, apply_maps, choose_accent, colour_target, lightness,
+                            map_colour_counts, note_accent_ignored, print_colours, same_colour)
 from ..core.naming import check_name
 from ..core.options import Option, previewing, step
-from ..core.palette import FLAVOR_TITLES, hex2rgb, rgb, saturated, srgb_to_oklab
+from ..core.palette import FLAVOR_TITLES, TARGETS, hex2rgb, rgb, saturated, srgb_to_oklab
 from ..core.parts import check_parts, note_unused, single
 from ..core.paths import state_file
 from ..core.sources import item, link, section, theme_in, tidy
@@ -157,8 +158,7 @@ def accent_hue(colors):
     main = max((c for c in colors.values() if c["target"] == "accent"),
                key=lambda c: c.get("count", 0), default=None)
     if main is not None:
-        lab = srgb_to_oklab(hex2rgb(main["source"]))
-        return float(np.degrees(np.arctan2(lab[2], lab[1])) % 360), "the folder's"
+        return hue_of_hex(main["source"]), "the folder's"
     cs = list(colors.values())
     hue = recolor.peak_hue([hex2rgb(c["source"]) for c in cs], [c.get("count", 1) for c in cs]) if cs else None
     return (hue, "the dominant one") if hue is not None else (None, None)
@@ -175,11 +175,20 @@ def folder_colours(roots):
 
 
 # ------------------------------------------------------------------ analysis
-def analyse(root, a, verbose=True):
+HEX_MAP = re.compile(r"#?[0-9a-fA-F]{6}")
+
+
+def analyse(root, a, verbose=True, table=False):
     """The theme root and the ones it is built on (siblings), as a core.folder.Folder:
-    one text part (the SVG, one colour table) and the pictures (PNG…), each taking the
-    table's target for a colour the same as one of it. Returns (fold, siblings,
-    unread: SVG that are not UTF-8, copied as they are)."""
+    one text part (the SVG) and the pictures (PNG…). Each colour goes by its own rule
+    (mapping.colour_target: the same colour, the same result in every icon), the
+    folder's colours to the accent (folder_targets), -m #rrggbb=TARGET winning: no
+    file is read but the folder icons. A table of every colour (they are all read
+    first) only where it is needed: table (--colours), -m by name, --accent-rule
+    dominant or single, a theme without a folder icon (its most used colour to the
+    accent), lut-accent without the folder's colours (the theme's dominant hue).
+    Returns (fold, siblings, unread: SVG that are not UTF-8, copied as they are;
+    known with a table only, else said while writing)."""
     root = Path(root)
     roots = [root, *siblings(root)]
     svgs, pics = [], []
@@ -190,37 +199,115 @@ def analyse(root, a, verbose=True):
                 svgs.append(f)
             elif ext in RASTER | {".gif"}:
                 pics.append(f)
+    rule, like = getattr(a, "accent_rule", "theme"), folder_colours(roots)
+    gray = getattr(a, "gray_chroma", GRAY_CHROMA)
+    lut = a.method if a.method in recolor.LUT_METHODS else None
+    by_name = any(not HEX_MAP.fullmatch(m.split("=", 1)[0].strip()) for m in a.map)
+    a.strict_map = False                          # a name of -m may be in the PNG only
+    fold = folder.Folder(root)
+    if table or by_name or rule != "theme" or like is None or (lut == "lut-accent" and not like):
+        fold.texts[PART], png_rule, unread = with_table(svgs, roots, a, rule, like, gray, lut, verbose)
+    else:
+        fold.texts[PART], png_rule, unread = by_rule(svgs, roots, a, like, gray, lut, verbose)
+    for f in pics:
+        fold.pictures[f] = folder.picture(f, PART, a, name_in(f, roots), verbose, like=png_rule)
+    return fold, roots[1:], unread
+
+
+def with_table(svgs, roots, a, rule, like, gray, lut, verbose):
+    """analyse() with a table of every colour of the SVG (read first): (Texts, the rule of
+    the PNG colours: the table, unread)."""
     counts, classes, unread = collect_icon_colours(svgs)
     svgs = [f for f in svgs if f not in set(unread)]
-    colors = map_colour_counts(counts, getattr(a, "gray_chroma", GRAY_CHROMA))
-    rule, like = getattr(a, "accent_rule", "theme"), folder_colours(roots)
+    colors = map_colour_counts(counts, gray)
     if like is None:
         rule = "dominant"           # no folder icon: the most used saturated colour, as a text
     choose_accent(colors, rule, "icons", like or ())
-    a.strict_map = False                          # a name of -m may be in the PNG only
     apply_maps({"groups": {PART: {"colors": colors}}}, a.map, strict=False)
     style_accent = any(CLASS_ROLES.get(c) == "accent" for c in classes)
-    lut = a.method if a.method in recolor.LUT_METHODS else None
     hue, whose = accent_hue(colors) if lut == "lut-accent" else (None, None)
-    fold = folder.Folder(root)
-    fold.texts[PART] = folder.Texts("SVG icons", "icon", svgs, colors, style_accent, lut, hue)
+    texts = folder.Texts("SVG icons", "icon", svgs, colors, style_accent, lut, hue)
     if verbose:
         print(f"  {len(svgs)} SVG icons, {len(colors)} colours"
               + (f"; Plasma's colour-scheme style ({', '.join(sorted(classes))})" if classes else ""))
         if lut:
-            print(f"  every colour through the {lut} method"
-                  + (f", the hues around {hue:.0f}° ({whose}) to the accent" if hue is not None
-                     else " (no accent)"))
-            if a.map:
-                print(f"  note: --map is ignored by the {lut} method (SVG icons)")
+            say_lut(lut, hue, whose, a)
         else:
             print_colours(dict(list(colors.items())[:12]))
             if len(colors) > 12:
                 print(f"    … {len(colors) - 12} more (--colours lists the {SHOWN} most used)")
-    table = {c["source"]: c["target"] for c in colors.values()}
-    for f in pics:
-        fold.pictures[f] = folder.picture(f, PART, a, name_in(f, roots), verbose, like=table)
-    return fold, roots[1:], unread
+    return texts, {c["source"]: c["target"] for c in colors.values()}, unread
+
+
+def by_rule(svgs, roots, a, like, gray, lut, verbose):
+    """analyse() without a table: each colour by its own rule, the folder's colours to the
+    accent, -m #rrggbb winning: (Texts, the rule of the PNG colours, no unread known)."""
+    targets, main = folder_targets(roots, like)
+    for m in a.map:
+        if "=" not in m:
+            raise SystemExit(f"--map expects NAME=TARGET, got '{m}'")
+        k, t = (s.strip() for s in m.split("=", 1))
+        if t not in TARGETS:
+            raise SystemExit(f"--map {m}: unknown target '{t}' (choose from: {', '.join(TARGETS)})")
+        targets["#" + k.lstrip("#").lower()] = t
+    style_accent = not targets and accent_class_in(svgs)
+    hue = hue_of_hex(main) if lut == "lut-accent" else None
+    texts = folder.Texts("SVG icons", "icon", svgs, {}, style_accent, lut, hue,
+                         rule={"gray_chroma": gray, "targets": targets})
+    if verbose:
+        print(f"  {len(svgs)} SVG icons, each colour by its own rule (--colours lists them)")
+        if lut:
+            say_lut(lut, hue, "the folder's", a)
+        elif like:
+            print(f"    the folder's colours ({', '.join(like)}) -> accent")
+        elif style_accent:
+            print("    the accent: Plasma's colour-scheme style (Highlight…) only")
+
+    def png_rule(hx):
+        # a colour the same as one of the folder's goes to the accent, as with a table
+        t = ("accent" if any(same_colour(hx, h) for h in like)
+             else targets.get(hx) or colour_target(hx, gray))
+        return t[0] if isinstance(t, tuple) else t
+    return texts, png_rule, []
+
+
+def say_lut(lut, hue, whose, a):
+    print(f"  every colour through the {lut} method"
+          + (f", the hues around {hue:.0f}° ({whose}) to the accent" if hue is not None else " (no accent)"))
+    if a.map:
+        print(f"  note: --map is ignored by the {lut} method (SVG icons)")
+
+
+def folder_targets(roots, like):
+    """({#colour: ("accent", shade)} of the folder's colours, the most used of them):
+    each one lighter or darker than the accent as it is than the most used one
+    (mapping.choose_accent), counted in the icons beside the folder icon (places/: its
+    variants, in the same colours; the folder icon alone has each once)."""
+    if not like:
+        return {}, None
+    f = folder_icon(roots)
+    counts = collect_text_colours([p for p in f.parent.iterdir() if p.suffix.lower() in SVG], "icon")
+    main = max(like, key=lambda h: counts.get(h, 0))
+    return {h: ("accent", round(lightness(h) - lightness(main), 3)) for h in like}, main
+
+
+def accent_class_in(files):
+    """Whether Plasma's colour-scheme style of one of files has a class that goes to the
+    accent (Highlight…): read until one is found."""
+    for f in files:
+        try:
+            text = read_text(f)
+        except (UnicodeDecodeError, OSError, EOFError):
+            continue
+        if "current-color-scheme" in text and any(CLASS_ROLES.get(c) == "accent" for c in style_classes(text)):
+            return True
+    return False
+
+
+def hue_of_hex(hx):
+    """The Oklab hue (degrees) of a '#rrggbb' colour."""
+    lab = srgb_to_oklab(hex2rgb(hx))
+    return float(np.degrees(np.arctan2(lab[2], lab[1])) % 360)
 
 
 def name_in(f, roots):
@@ -449,10 +536,10 @@ def announce(roots, count):
         print(f"  the result: {each}")
 
 
-def analysed(a):
+def analysed(a, table=False):
     root = resolve(a.theme)
     print(f"{title_of(root)} ({root})")
-    fold, sibs, unread = analyse(root, a)
+    fold, sibs, unread = analyse(root, a, table=table)
     if sibs:
         print(f"  built on {', '.join(s.name for s in sibs)} (beside it): recoloured with it")
     if unread:
@@ -462,7 +549,7 @@ def analysed(a):
 
 def colours(a):
     """--colours: the table of the SVG (its SHOWN most used colours), then each PNG."""
-    root, fold, sibs = analysed(a)
+    root, fold, sibs = analysed(a, table=True)
     roots = [root, *sibs]
     out = folder.colours(fold, name=lambda f: name_in(f, roots))
     for e in out:

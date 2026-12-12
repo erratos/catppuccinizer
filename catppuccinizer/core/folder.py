@@ -19,6 +19,7 @@ animation part GIFs and animated WebPs. Links out of the folder are left out
 (core.system.source_file), as copy_folder() leaves them out of the copy.
 """
 import fnmatch
+import gzip
 import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -28,7 +29,7 @@ from .detect import detect_group, detect_params
 from .formats import (RASTER, SYNTAXES, anim_frames, anim_info, anim_sample, is_animated,
                       lossless_webp, recolour_text_file, save_animation)
 from .mapping import (apply_maps, background_of, choose_accent, colour_report, print_colours,
-                      same_colour, scheme_lookup, text_colours, text_lookup, uses_accent)
+                      RuleLookup, same_colour, scheme_lookup, text_colours, text_lookup, uses_accent)
 from .parts import accent_sets
 from .system import source_file
 
@@ -74,10 +75,15 @@ class Texts:
     lut: str = None             # a LUT method (core.recolor.LUT_METHODS) instead of the table:
                                 # every colour through it, Plasma's style too
     hue: float = None           # lut-accent: the hue that goes to the accent (Oklab degrees)
+    rule: dict = None           # instead of a table (colors empty): {"gray_chroma", "targets"},
+                                # each colour by its own rule (mapping.RuleLookup)
 
     def uses_accent(self):
         if self.lut:
             return self.lut == "lut-accent" and self.hue is not None
+        if self.rule is not None:
+            return self.style_accent or any(
+                (t[0] if isinstance(t, tuple) else t) == "accent" for t in self.rule["targets"].values())
         return uses_accent(self.colors) or self.style_accent
 
     def recolouring(self, flavor, accent, a):
@@ -87,6 +93,8 @@ class Texts:
             syntax = "svg" if self.syntax == "icon" else self.syntax
             return recolor.LutLookup(cube, [c["source"] for c in self.colors.values()]), syntax, None
         scheme = scheme_lookup(flavor, accent) if self.syntax == "icon" else None
+        if self.rule is not None:
+            return RuleLookup(flavor, accent, **self.rule), self.syntax, scheme
         return text_lookup(self.colors, flavor, accent), self.syntax, scheme
 
 
@@ -230,8 +238,14 @@ def write(fold, flavor, accents, a, out_of, done):
     by frame."""
     for part, t in fold.texts.items():
         lookup, syntax, scheme = t.recolouring(flavor, accents.get(part), a)
+        unread = 0
         for f in t.files:
-            recolour_text_file(out_of(f), lookup, syntax, scheme)
+            try:
+                recolour_text_file(out_of(f), lookup, syntax, scheme)
+            except (UnicodeDecodeError, EOFError, gzip.BadGzipFile):
+                unread += 1                 # not text (read first when there is a table)
+        if unread:
+            print(f"  note: {unread} {t.label} are not UTF-8 text: copied as they are")
     jobs = []
     for src, p in fold.pictures.items():
         out, acc = out_of(src), p.accent(accents)
